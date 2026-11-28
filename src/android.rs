@@ -372,11 +372,7 @@ impl AndroidFe {
             return;
         }
         let which = st.get("translator");
-        let engine = if which == "file" {
-            Err(t!("the Translator is file: no translator is used"))
-        } else {
-            crate::mt::Engine::choose(which)
-        };
+        let engine = if which == "file" { Err(t!("the Translator is file: no translator is used")) } else { crate::mt::Engine::choose(which) };
         let mt = Mt::start(engine.as_ref().ok().cloned(), lang);
         if engine.is_ok() || mt.memory_len() > 0 {
             self.mt = Some(mt);
@@ -441,12 +437,11 @@ impl AndroidFe {
         out
     }
 
-/// Translation stats: (queued, failed, cached) for a debug overlay, plus the last failure.
+    /// Translation stats: (queued, failed, cached) for a debug overlay, plus the last failure.
     fn translation_stats(&self) -> Option<(usize, usize, usize, Option<String>)> {
         let mt = self.mt.as_ref()?;
         let (queued, failed, cached) = mt.stats();
-        (queued > 0 || failed > 0 || cached > 0 || mt.last_error.is_some())
-            .then_some((queued, failed, cached, mt.last_error.clone()))
+        (queued > 0 || failed > 0 || cached > 0 || mt.last_error.is_some()).then_some((queued, failed, cached, mt.last_error.clone()))
     }
 
     /// The screen cell for a position counted up from the bottom row.
@@ -813,11 +808,7 @@ impl AndroidFe {
             }
         }
         // Translate dialog lines if a translator is active
-        let translated = if self.mt.is_some() && !self.tr_all {
-            self.translate_blocks(con, start)
-        } else {
-            crate::fxhash::HashMap::default()
-        };
+        let translated = if self.mt.is_some() && !self.tr_all { self.translate_blocks(con, start) } else { crate::fxhash::HashMap::default() };
         let mut o = Vec::with_capacity(4096);
         put_i32(&mut o, self.width as i32);
         put_i32(&mut o, self.window as i32);
@@ -1665,7 +1656,7 @@ pub extern "system" fn Java_io_github_astartes_1gaming_emuera_Native_showMemory<
 }
 
 #[no_mangle]
-pub extern "system" fn Java_io_github_astartes_1gaming_emuera_Native_translationStats<'a>(mut env: JNIEnv<'a>, _c: JClass<'a>) -> jni::sys::jstring {
+pub extern "system" fn Java_io_github_astartes_1gaming_emuera_Native_translationStats<'a>(env: JNIEnv<'a>, _c: JClass<'a>) -> jni::sys::jstring {
     let stats = TRANSLATION_STATS.lock().unwrap();
     match stats.as_ref() {
         Some(s) => env.new_string(s).unwrap_or_default().into_raw(),

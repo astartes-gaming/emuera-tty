@@ -676,7 +676,10 @@ mod tests {
     #[test]
     fn items_applying_on_android_match_the_design() {
         let applying: Vec<&str> = ITEMS.iter().filter(|it| it.applies_on_android).map(|it| it.key).collect();
-        let want = ["language", "images", "contrast", "wide", "yen", "letters", "memory", "wheel", "tab_complete", "scroll_end_on_key", "warmup", "ee_version", "translator", "translate", "translate_from", "translate_what"];
+        let want = [
+            "language", "images", "contrast", "wide", "yen", "letters", "memory", "wheel", "tab_complete", "scroll_end_on_key", "warmup", "ee_version",
+            "translator", "translate", "translate_from", "translate_what",
+        ];
         assert_eq!(applying.len(), want.len());
         for k in &want {
             assert!(applying.contains(k), "{} should apply on Android", k);

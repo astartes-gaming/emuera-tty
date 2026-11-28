@@ -250,18 +250,22 @@ fn deepl(text: &str, from: &str, to: &str, key: Option<&str>) -> Result<String, 
         Some(k) => {
             let host = if k.trim().ends_with(":fx") { "api-free.deepl.com" } else { "api.deepl.com" };
             let auth = format!("DeepL-Auth-Key {}", k.trim());
-            let body = format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&deepl_lang(to)));
+            let body =
+                format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&deepl_lang(to)));
             (format!("https://{}/v2/translate", host), Some(auth), body)
         }
         None => {
-            let body = format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&to.to_uppercase()));
+            let body = format!(
+                "{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}",
+                json_str(text),
+                json_str(&from.to_uppercase()),
+                json_str(&to.to_uppercase())
+            );
             ("https://oneshot-free.www.deepl.com/v1/translate".to_string(), None, body)
         }
     };
 
-    let mut req = ureq::post(&url)
-        .set("Content-Type", "application/json")
-        .timeout(Duration::from_secs(60));
+    let mut req = ureq::post(&url).set("Content-Type", "application/json").timeout(Duration::from_secs(60));
 
     if let Some(auth) = auth_header {
         req = req.set("Authorization", &auth);
