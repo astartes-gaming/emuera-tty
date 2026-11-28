@@ -60,6 +60,9 @@ object Native {
     /** Whether the global "Show memory" setting is on (gates the memory readout overlay). */
     @JvmStatic external fun showMemory(): Boolean
 
+    /** Translation stats string for the debug overlay ("translating X, failed Y, cached Z"), or "". */
+    @JvmStatic external fun translationStats(): String
+
     /** Import, on a worker thread. Each returns "" or what went wrong. */
     @JvmStatic external fun importArchive(fd: Int, suffix: String, tmp: String): String
     @JvmStatic external fun finishImport(tmp: String, games: String, name: String): String

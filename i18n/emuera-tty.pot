@@ -4,6 +4,10 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
+#: src/android.rs src/tty.rs
+msgid "the Translator is file: no translator is used"
+msgstr ""
+
 #: src/archive.rs
 msgid "can't work out where to extract (HOME not set?)"
 msgstr ""
@@ -686,10 +690,6 @@ msgid "translate-shell (trans) isn't installed: get it from your package manager
 msgstr ""
 
 #: src/mt.rs
-msgid "DeepL needs curl (or DeepL's deepl tool and DEEPL_AUTH_KEY)"
-msgstr ""
-
-#: src/mt.rs
 msgid "Argos Translate isn't installed: pipx install argostranslate, then argospm install translate-ja_en"
 msgstr ""
 
@@ -708,10 +708,6 @@ msgstr ""
 
 #: src/mt.rs
 msgid "DeepL, no key (online, unofficial)"
-msgstr ""
-
-#: src/mt.rs
-msgid "DeepL's tool (online)"
 msgstr ""
 
 #: src/mt.rs
@@ -2167,10 +2163,6 @@ msgstr ""
 
 #: src/tty.rs
 msgid "the game shows as it prints itself"
-msgstr ""
-
-#: src/tty.rs
-msgid "the Translator is file: no translator is used"
 msgstr ""
 
 #: src/tty.rs

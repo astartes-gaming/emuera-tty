@@ -13,6 +13,7 @@
 use crate::ast::Align;
 use crate::console::{is_tip_area, readable_on, Console, Line, Rgb, Seg};
 use crate::frontend::{raw_from_input, Frontend, Hotkey, InputKind, InputReq, InputResult, RawInput};
+use crate::mt::{is_dialog, is_drawing, source_of, Mt};
 use crate::resources::{CbgSrc, Resources};
 use crate::vm::value::Value;
 use crate::vm::Vm;
@@ -85,6 +86,8 @@ struct Shared {
 
 static SHARED: OnceLock<Shared> = OnceLock::new();
 static QUIT: AtomicBool = AtomicBool::new(false);
+/// Latest translation stats for the debug overlay, updated on the VM thread.
+static TRANSLATION_STATS: Mutex<Option<String>> = Mutex::new(None);
 /// The running game's folder and the save folder its VM uses (`set_game`), for the save manager.
 static GAME: Mutex<Option<(PathBuf, PathBuf)>> = Mutex::new(None);
 
@@ -301,6 +304,14 @@ struct AndroidFe {
     config_gen: Option<u64>,
     /// The settings in effect, re-read when the config file changes.
     settings: crate::settings::Settings,
+    /// Live translator for character dialog (see `mt`).
+    mt: Option<Mt>,
+    /// The target language for translation (Translate to setting).
+    tr_to: String,
+    /// The source language setting (Translate from: auto, ja, en).
+    tr_from: String,
+    /// Whether to translate all text (Translate what: all) or just dialog (auto/dialog).
+    tr_all: bool,
 }
 
 impl AndroidFe {
@@ -324,8 +335,118 @@ impl AndroidFe {
         self.config_gen = gen;
         let Some(p) = crate::settings::config_path() else { return };
         if let Ok(text) = std::fs::read_to_string(&p) {
-            self.settings = crate::settings::Settings::from_text(&text);
+            let new_settings = crate::settings::Settings::from_text(&text);
+            // Update translation settings if they changed
+            let old_translator = self.settings.get("translator").to_string();
+            let old_translate = self.settings.get("translate").to_string();
+            let old_translate_from = self.settings.get("translate_from").to_string();
+            let old_translate_what = self.settings.get("translate_what").to_string();
+            self.settings = new_settings;
+            let new_translator = self.settings.get("translator").to_string();
+            let new_translate = self.settings.get("translate").to_string();
+            let new_translate_from = self.settings.get("translate_from").to_string();
+            let new_translate_what = self.settings.get("translate_what").to_string();
+            if old_translator != new_translator
+                || old_translate != new_translate
+                || old_translate_from != new_translate_from
+                || old_translate_what != new_translate_what
+            {
+                self.init_translator();
+            }
         }
+    }
+
+    /// Initialize or reinitialize the translator based on current settings.
+    fn init_translator(&mut self) {
+        self.mt = None;
+        let st = &self.settings;
+        let lang = st.get("translate");
+        self.tr_to = lang.to_string();
+        self.tr_from = st.get("translate_from").to_string();
+        self.tr_all = match st.get("translate_what") {
+            "all" => true,
+            "dialog" => false,
+            _ => lang != "en", // auto: all unless into English
+        };
+        if st.get("translator") == "off" {
+            return;
+        }
+        let which = st.get("translator");
+        let engine = if which == "file" {
+            Err(t!("the Translator is file: no translator is used"))
+        } else {
+            crate::mt::Engine::choose(which)
+        };
+        let mt = Mt::start(engine.as_ref().ok().cloned(), lang);
+        if engine.is_ok() || mt.memory_len() > 0 {
+            self.mt = Some(mt);
+        }
+    }
+
+    /// Check if a line is dialog that should be translated. Returns the source
+    /// language and the text if it should be translated, None otherwise.
+    fn dialog_of(&self, line: &Line) -> Option<(&'static str, String)> {
+        let mut text = String::new();
+        for s in &line.segs {
+            match s {
+                crate::console::Seg::Text { text: t, style: _, button: None, .. } => {
+                    text.push_str(t);
+                }
+                _ => return None,
+            }
+        }
+        if is_drawing(&text) || text.trim().is_empty() {
+            return None;
+        }
+        let src = if self.tr_all {
+            // force-translate: use configured source language
+            match self.tr_from.as_str() {
+                "ja" => Some("ja"),
+                "en" => Some("en"),
+                _ => Some("ja"), // "auto" defaults to Japanese
+            }
+        } else {
+            source_of(&text, &self.tr_from, &self.tr_to)
+        };
+        let src = src?;
+        if self.tr_all || is_dialog(&text, line.kojo, src) {
+            Some((src, text))
+        } else {
+            None
+        }
+    }
+
+    /// Translate dialog lines from `start` index onwards. Returns a map of
+    /// line index to translated text.
+    fn translate_blocks(&mut self, con: &mut Console, start: usize) -> crate::fxhash::HashMap<usize, String> {
+        let mut out = crate::fxhash::HashMap::default();
+        if self.mt.is_none() {
+            return out;
+        }
+        let end = con.lines.len();
+        for i in start..end {
+            let line = &con.lines[i];
+            // Skip lines that already have a translation cached
+            if line.segs.iter().any(|s| matches!(s, crate::console::Seg::Text { button: Some(_), .. })) {
+                continue;
+            }
+            if let Some((src, text)) = self.dialog_of(line) {
+                if let Some(mt) = self.mt.as_mut() {
+                    if let Some(translated) = mt.get(&text, src, None) {
+                        out.insert(i, translated.to_string());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+/// Translation stats: (queued, failed, cached) for a debug overlay, plus the last failure.
+    fn translation_stats(&self) -> Option<(usize, usize, usize, Option<String>)> {
+        let mt = self.mt.as_ref()?;
+        let (queued, failed, cached) = mt.stats();
+        (queued > 0 || failed > 0 || cached > 0 || mt.last_error.is_some())
+            .then_some((queued, failed, cached, mt.last_error.clone()))
     }
 
     /// The screen cell for a position counted up from the bottom row.
@@ -691,6 +812,12 @@ impl AndroidFe {
                 r.print(b"\n");
             }
         }
+        // Translate dialog lines if a translator is active
+        let translated = if self.mt.is_some() && !self.tr_all {
+            self.translate_blocks(con, start)
+        } else {
+            crate::fxhash::HashMap::default()
+        };
         let mut o = Vec::with_capacity(4096);
         put_i32(&mut o, self.width as i32);
         put_i32(&mut o, self.window as i32);
@@ -707,8 +834,21 @@ impl AndroidFe {
         for i in start..end {
             let rows = {
                 let line = &con.lines[i];
+                // Use translated text if available
+                let line_to_layout = if let Some(translated_text) = translated.get(&i) {
+                    let mut l = line.clone();
+                    // Replace text segments with translated text
+                    for seg in &mut l.segs {
+                        if let crate::console::Seg::Text { text, .. } = seg {
+                            *text = translated_text.clone();
+                        }
+                    }
+                    l
+                } else {
+                    line.clone()
+                };
                 // (not the width it was printed at: the text size may have changed since)
-                self.layout(line, con, res, self.width as i32)
+                self.layout(&line_to_layout, con, res, self.width as i32)
             };
             put_i64(&mut o, con.lines[i].gen as i64);
             put_i32(&mut o, rows.len() as i32);
@@ -754,6 +894,14 @@ impl AndroidFe {
             o.push(behind as u8);
         }
         self.printed = end;
+        if let Some((queued, failed, cached, last_error)) = self.translation_stats() {
+            let tr_text = if let Some(e) = last_error {
+                format!("translating {queued}, failed {failed}, cached {cached} (last fail: {e})")
+            } else {
+                format!("translating {queued}, failed {failed}, cached {cached}")
+            };
+            *TRANSLATION_STATS.lock().unwrap() = Some(tr_text);
+        }
         con.dirty = false;
         with_java(|env, class| {
             if let Ok(arr) = env.byte_array_from_slice(&o) {
@@ -903,8 +1051,14 @@ impl Frontend for AndroidFe {
             InputKind::Str => 2,
             InputKind::Wait => 3,
         };
+        let start = self.printed;
         self.sync(con, res, kind, false);
         self.maybe_purge();
+        // Process any completed translations; re-sync to push translated text to the UI
+        if self.mt.as_mut().is_some_and(|m| m.poll()) {
+            self.printed = start;
+            self.sync(con, res, kind, false);
+        }
         let width = self.width;
         if self.drop_stale(res) {
             return InputResult::Quit;
@@ -917,6 +1071,11 @@ impl Frontend for AndroidFe {
         }
         let deadline = req.timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
         loop {
+            // Poll for completed translations while waiting for input
+            if self.mt.as_mut().is_some_and(|m| m.poll()) {
+                self.printed = start;
+                self.sync(con, res, kind, false);
+            }
             return match self.next_msg(res, deadline) {
                 None => InputResult::Timeout,
                 Some(Msg::TextSize(p)) => {
@@ -948,8 +1107,14 @@ impl Frontend for AndroidFe {
         }
         // re-read the config file when it changed, and apply at the next input
         self.refresh_settings();
+        let start = self.printed;
         self.sync(con, res, RAW, false);
         self.maybe_purge();
+        // Process any completed translations; re-sync to push translated text to the UI
+        if self.mt.as_mut().is_some_and(|m| m.poll()) {
+            self.printed = start;
+            self.sync(con, res, RAW, false);
+        }
         if let Some(click) = self.held_tap.take() {
             return click;
         }
@@ -966,6 +1131,11 @@ impl Frontend for AndroidFe {
         }
         let deadline = timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
         loop {
+            // Poll for completed translations while waiting for input
+            if self.mt.as_mut().is_some_and(|m| m.poll()) {
+                self.printed = start;
+                self.sync(con, res, RAW, false);
+            }
             return match self.next_msg(res, deadline) {
                 None => RawInput::Timeout,
                 Some(Msg::TextSize(p)) => {
@@ -1217,6 +1387,10 @@ pub extern "system" fn Java_io_github_astartes_1gaming_emuera_Native_start<'a>(
             last_purge: Instant::now(),
             config_gen: None,
             settings: crate::settings::Settings::default(),
+            mt: None,
+            tr_to: String::new(),
+            tr_from: String::new(),
+            tr_all: false,
         };
         fe.refresh_settings();
         *crate::frontend::EXTERNAL.lock().unwrap() = Some(Box::new(fe));
@@ -1488,6 +1662,15 @@ pub extern "system" fn Java_io_github_astartes_1gaming_emuera_Native_showMemory<
     })
     .unwrap_or(false);
     on as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_astartes_1gaming_emuera_Native_translationStats<'a>(mut env: JNIEnv<'a>, _c: JClass<'a>) -> jni::sys::jstring {
+    let stats = TRANSLATION_STATS.lock().unwrap();
+    match stats.as_ref() {
+        Some(s) => env.new_string(s).unwrap_or_default().into_raw(),
+        None => env.new_string("").unwrap_or_default().into_raw(),
+    }
 }
 
 fn send(m: Msg) {

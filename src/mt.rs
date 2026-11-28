@@ -38,12 +38,10 @@ pub enum Engine {
     Command(String),
     /// translate-shell (online: Google by default, `EMUERA_TRANS_ENGINE`)
     Trans,
-    /// DeepL through curl: its API with the key in DEEPL_AUTH_KEY, else the
-    /// free keyless endpoint DeepL's browser extension uses (unofficial: it
+    /// DeepL via direct HTTPS API: its API with the key in DEEPL_AUTH_KEY, else
+    /// the free keyless endpoint DeepL's browser extension uses (unofficial: it
     /// may be rate-limited or change; egg-translator uses it too)
     Deepl { key: Option<String> },
-    /// DeepL's own `deepl` tool (when there is no curl; needs the key)
-    DeeplCli,
 }
 
 impl Engine {
@@ -81,13 +79,7 @@ impl Engine {
             // the API key first; without one DeepL's free keyless endpoint
             "deepl" => {
                 let key = std::env::var("DEEPL_AUTH_KEY").ok().filter(|k| !k.trim().is_empty());
-                if which("curl") {
-                    Ok(Engine::Deepl { key })
-                } else if key.is_some() && which("deepl") {
-                    Ok(Engine::DeeplCli)
-                } else {
-                    Err(t!("DeepL needs curl (or DeepL's deepl tool and DEEPL_AUTH_KEY)"))
-                }
+                Ok(Engine::Deepl { key })
             }
             "argos" if which("argos-translate") || Argos::python().is_some() => Ok(Engine::Argos),
             "argos" => Err(t!("Argos Translate isn't installed: pipx install argostranslate, then argospm install translate-ja_en")),
@@ -152,7 +144,6 @@ impl Engine {
             Engine::Trans => t!("translate-shell (online)"),
             Engine::Deepl { key: Some(_) } => "DeepL API (online)".into(),
             Engine::Deepl { key: None } => t!("DeepL, no key (online, unofficial)"),
-            Engine::DeeplCli => t!("DeepL's tool (online)"),
         }
     }
 
@@ -238,7 +229,6 @@ impl Engine {
                 run(&mut cmd, text)?
             }
             Engine::Deepl { key } => deepl(text, from, to, key.as_deref())?,
-            Engine::DeeplCli => run(Command::new("deepl").args(["text", "--from", &from.to_uppercase(), "--to", &deepl_lang(to), text]), "")?,
         };
         // one line in, one line out; several lines (a speech) keep theirs
         let sep = if text.contains('\n') { "\n" } else { " " };
@@ -251,47 +241,55 @@ impl Engine {
     }
 }
 
-/// DeepL through curl (no TLS of our own). With a key: its API (keys
+/// DeepL via direct HTTPS API (ureq + rustls). With a key: its API (keys
 /// ending in :fx are free ones, on their own server). Without: the keyless
 /// endpoint DeepL's browser extension uses, asked the way egg-translator
 /// asks it (https://gitgud.io/Shakes4cc/egg-translator).
 fn deepl(text: &str, from: &str, to: &str, key: Option<&str>) -> Result<String, String> {
-    let mut cmd = Command::new("curl");
-    cmd.args(["-sS", "--max-time", "60", "-X", "POST", "-H", "Content-Type: application/json", "-w", "\n%{http_code}", "--data-binary", "@-"]);
-    let body = match key {
+    let (url, auth_header, body) = match key {
         Some(k) => {
             let host = if k.trim().ends_with(":fx") { "api-free.deepl.com" } else { "api.deepl.com" };
-            cmd.arg("-H").arg(format!("Authorization: DeepL-Auth-Key {}", k.trim()));
-            cmd.arg(format!("https://{}/v2/translate", host));
-            format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&deepl_lang(to)))
+            let auth = format!("DeepL-Auth-Key {}", k.trim());
+            let body = format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&deepl_lang(to)));
+            (format!("https://{}/v2/translate", host), Some(auth), body)
         }
         None => {
-            cmd.args([
-                "-H",
-                "Authorization: None",
-                "-H",
-                "User-Agent: DeepL/1627620 CFNetwork/3826.500.62.2.1 Darwin/24.4.0",
-                "-H",
-                "Accept: */*",
-                "-H",
-                "Referer: https://www.deepl.com/",
-                "https://oneshot-free.www.deepl.com/v1/translate",
-            ]);
-            format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&to.to_uppercase()))
+            let body = format!("{{\"text\":[{}],\"source_lang\":{},\"target_lang\":{}}}", json_str(text), json_str(&from.to_uppercase()), json_str(&to.to_uppercase()));
+            ("https://oneshot-free.www.deepl.com/v1/translate".to_string(), None, body)
         }
     };
-    let out = run(&mut cmd, &body)?;
-    let (resp, status) = out.trim_end().rsplit_once('\n').unwrap_or(("", out.trim()));
-    match status.trim() {
-        "200" => {}
-        "429" if key.is_none() => return Err(t!("DeepL is limiting requests without a key: wait a while, or set DEEPL_AUTH_KEY")),
-        "429" => return Err(t!("DeepL is limiting requests: wait a while")),
-        "403" if key.is_some() => return Err(t!("DeepL refused the key in DEEPL_AUTH_KEY")),
-        "456" => return Err(t!("DeepL: this key's character quota is used up")),
+
+    let mut req = ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .timeout(Duration::from_secs(60));
+
+    if let Some(auth) = auth_header {
+        req = req.set("Authorization", &auth);
+    } else {
+        // Keyless endpoint needs these headers to mimic browser extension
+        req = req
+            .set("Authorization", "None")
+            .set("User-Agent", "DeepL/1627620 CFNetwork/3826.500.62.2.1 Darwin/24.4.0")
+            .set("Accept", "*/*")
+            .set("Referer", "https://www.deepl.com/");
+    }
+
+    let resp = req.send_string(&body).map_err(|e| e.to_string())?;
+    let status = resp.status();
+
+    let resp_text = resp.into_string().map_err(|e| e.to_string())?;
+
+    match status {
+        200 => {}
+        429 if key.is_none() => return Err(t!("DeepL is limiting requests without a key: wait a while, or set DEEPL_AUTH_KEY")),
+        429 => return Err(t!("DeepL is limiting requests: wait a while")),
+        403 if key.is_some() => return Err(t!("DeepL refused the key in DEEPL_AUTH_KEY")),
+        456 => return Err(t!("DeepL: this key's character quota is used up")),
         s => return Err(t!("DeepL answered HTTP {status}", status = s)),
     }
+
     // {"translations":[{"detected_source_language":"JA","text":"…"}]}
-    json_field(resp, "text").ok_or_else(|| "DeepL gave no translation".into())
+    json_field(&resp_text, "text").ok_or_else(|| "DeepL gave no translation".into())
 }
 
 /// DeepL's name for a target language (it wants the variant of some).
@@ -1272,12 +1270,6 @@ mod tests {
         let p = bin.join("trans");
         std::fs::write(&p, "#!/bin/sh\nprintf '%s|' \"$@\"; cat\n").unwrap();
         crate::sys::set_executable(&p).unwrap();
-        // curl: answers DeepL's way, the request's last header and target
-        // language in the text
-        let p = bin.join("curl");
-        let script = "#!/bin/sh\nfor a; do case \"$a\" in https://*) url=\"$a\";; esac; done\nbody=$(cat)\nlang=${body#*target_lang\\\":\\\"}\nlang=${lang%%\\\"*}\nprintf '{\"translations\":[{\"text\":\"%s %s\"}]}\\n200' \"$url\" \"$lang\"\n";
-        std::fs::write(&p, script).unwrap();
-        crate::sys::set_executable(&p).unwrap();
         let old = std::env::var_os("PATH").unwrap_or_default();
         let mut paths = vec![bin.clone()];
         paths.extend(std::env::split_paths(&old));
@@ -1285,13 +1277,6 @@ mod tests {
         std::env::set_var("PATH", std::env::join_paths(paths).unwrap());
         let t = Engine::choose("translate-shell").unwrap().translate("「やあ」", "ja", "en", &mut None).unwrap();
         assert_eq!(t, "-b|-no-ansi|-no-autocorrect|-s|ja|-t|en|「やあ」");
-        // no key: the keyless endpoint; a free key: the free API server
-        std::env::remove_var("DEEPL_AUTH_KEY");
-        let d = Engine::choose("deepl").unwrap().translate("「やあ」", "ja", "en", &mut None).unwrap();
-        assert_eq!(d, "https://oneshot-free.www.deepl.com/v1/translate EN");
-        std::env::set_var("DEEPL_AUTH_KEY", "abc:fx");
-        let d = Engine::choose("deepl").unwrap().translate("「やあ」", "ja", "pt", &mut None).unwrap();
-        assert_eq!(d, "https://api-free.deepl.com/v2/translate PT-BR");
         std::env::remove_var("DEEPL_AUTH_KEY");
         std::env::set_var("PATH", old);
         let _ = std::fs::remove_dir_all(&bin);

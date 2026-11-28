@@ -248,11 +248,13 @@ class GameActivity : Activity() {
         Native.textSize(next)
     }
 
-    /** "129 MB (peak 1000 MB)\n@FUNCTION": memory plus the last ran function, like the PC build's bottom bar. */
+    /** "translating X, failed Y, cached Z\n123 MB (peak 1000 MB)\n@FUNCTION": translation stats plus memory and last ran function, like the PC build's bottom bar. */
     private fun memoryText(): String {
         val mem = Native.formattedMemory()
         val fn = Native.lastFunction()
-        return if (fn.isEmpty()) mem else "$mem\n@$fn"
+        val stats = Native.translationStats()
+        val head = if (stats.isEmpty()) "" else "$stats\n"
+        return if (fn.isEmpty()) "$head$mem" else "$head$mem\n@$fn"
     }
 
     /** Show the clickable buttons now live, each tappable to answer with its value. */

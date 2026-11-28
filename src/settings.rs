@@ -142,8 +142,8 @@ pub const ITEMS: &[Item] = &[
         choices: &["off", "auto", "local", "argos", "translate-shell", "deepl", "file"],
         live: true,
         group: "Translation",
-        applies_on_android: false,
-        android_limit: Some("kept and marked; the translator is not wired into the Android frontend yet"),
+        applies_on_android: true,
+        android_limit: Some("local (Ollama/LMStudio/LibreTranslate), deepl, file; argos/translate-shell need external binaries"),
         help: n!("off: the game shows as it prints itself; auto: whichever is there (this computer's first); local: Ollama, LibreTranslate… only; translate-shell, DeepL: online; file: only the translations read with --translate-load"),
     },
     Item {
@@ -152,8 +152,8 @@ pub const ITEMS: &[Item] = &[
         choices: &["en", "es", "pt", "fr", "de", "it", "ru", "ja", "zh", "ko"],
         live: true,
         group: "Translation",
-        applies_on_android: false,
-        android_limit: Some("kept and marked; the translator is not wired into the Android frontend yet"),
+        applies_on_android: true,
+        android_limit: Some("the language to show the game in (needs a Translator other than off)"),
         help: n!("the language to show the game in (needs a Translator other than off)"),
     },
     Item {
@@ -162,8 +162,8 @@ pub const ITEMS: &[Item] = &[
         choices: &["auto", "ja", "en"],
         live: true,
         group: "Translation",
-        applies_on_android: false,
-        android_limit: Some("kept and marked; the translator is not wired into the Android frontend yet"),
+        applies_on_android: true,
+        android_limit: Some("the game's language: auto takes Japanese lines from Japanese and English ones from English"),
         help: n!("the game's language: auto takes Japanese lines from Japanese and English ones from English"),
     },
     Item {
@@ -172,8 +172,8 @@ pub const ITEMS: &[Item] = &[
         choices: &["auto", "dialog", "all"],
         live: true,
         group: "Translation",
-        applies_on_android: false,
-        android_limit: Some("kept and marked; the translator is not wired into the Android frontend yet"),
+        applies_on_android: true,
+        android_limit: Some("dialog: what characters say; all: menus and labels too (never maps); auto: all unless into English"),
         help: n!("dialog: what characters say; all: menus and labels too (never maps); auto: all unless into English"),
     },
     Item { key: "sound", label: n!("Sound"), choices: &["auto", "on", "off"], live: true, group: "Input", applies_on_android: false, android_limit: Some("the app plays sound with MediaPlayer, not mpv or ffplay"), help: n!("PLAYSOUND / PLAYBGM through mpv, ffplay… (auto: not over SSH)") },
@@ -676,7 +676,7 @@ mod tests {
     #[test]
     fn items_applying_on_android_match_the_design() {
         let applying: Vec<&str> = ITEMS.iter().filter(|it| it.applies_on_android).map(|it| it.key).collect();
-        let want = ["language", "images", "contrast", "wide", "yen", "letters", "memory", "wheel", "tab_complete", "scroll_end_on_key", "warmup", "ee_version"];
+        let want = ["language", "images", "contrast", "wide", "yen", "letters", "memory", "wheel", "tab_complete", "scroll_end_on_key", "warmup", "ee_version", "translator", "translate", "translate_from", "translate_what"];
         assert_eq!(applying.len(), want.len());
         for k in &want {
             assert!(applying.contains(k), "{} should apply on Android", k);
