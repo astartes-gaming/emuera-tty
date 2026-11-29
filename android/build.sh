@@ -142,6 +142,7 @@ for b in "${ICONS[@]}"; do
   cat >> "$B/aliases.inc" <<EOF
     <activity-alias android:name=".Icon${cap}"
         android:enabled="$enabled"
+        android:exported="true"
         android:icon="@mipmap/ic_launcher${suffix}"
         android:roundIcon="@mipmap/ic_launcher_round${suffix}"
         android:targetActivity=".MainActivity">
