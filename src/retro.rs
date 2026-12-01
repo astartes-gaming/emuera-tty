@@ -1560,13 +1560,18 @@ mod tests {
 
     #[test]
     fn non_ansi_terminals_are_picked() {
-        if TermInfo::load("vt52").is_err() {
-            return;
+        // minimal terminfo databases (ncurses-base) carry only some of these
+        let have = |t: &str| TermInfo::load(t).is_ok();
+        for t in ["vt52", "adm3a"] {
+            if have(t) {
+                assert!(wanted_for(t), "{t}");
+            }
         }
-        assert!(wanted_for("vt52"));
-        assert!(wanted_for("adm3a"));
         assert!(wanted_for("dumb"));
-        assert!(!wanted_for("vt100"));
-        assert!(!wanted_for("xterm-256color"));
+        for t in ["vt100", "xterm-256color"] {
+            if have(t) {
+                assert!(!wanted_for(t), "{t}");
+            }
+        }
     }
 }

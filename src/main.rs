@@ -17,7 +17,11 @@ mod i18n;
 #[macro_export]
 macro_rules! em {
     ($id:literal, $ja:literal, $en:literal $(, $arg:expr)* $(,)?) => {
-        crate::emuera_lang::fill(&crate::emuera_lang::template($id, $ja, $en), &[$(($arg).to_string()),*])
+        {
+            #[allow(clippy::cloned_ref_to_slice_refs)]
+            let args = [$(($arg).to_string()),*];
+            $crate::emuera_lang::fill(&$crate::emuera_lang::template($id, $ja, $en), &args)
+        }
     };
 }
 
