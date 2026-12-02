@@ -700,10 +700,10 @@ impl Vm {
         if backup_saves && in_generation {
             self.backup_current_saves()?;
         }
-        if in_generation && !keep_saves {
+        if in_generation {
             // Generation ≥ 1: revert every save slot that existed at the
-            // last load, delete newly created save files, restore RNG,
-            // load that slot, and go to __LOADED.
+            // last load, optionally delete newly created save files,
+            // restore RNG, load that slot, and go to __LOADED.
             let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
             let slot = lp.slot;
             let rng = lp.rng;
@@ -717,16 +717,18 @@ impl Vm {
                     self.warn(&format!("ctrl-z: reverting save {}: {}", s, e));
                 }
             }
-            // Delete any save files created during this generation.
-            if let Ok(entries) = fs::read_dir(self.save_dir()) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_file()
-                        && path.extension().is_some_and(|e| e == "sav")
-                        && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("save"))
-                        && !existing_paths.contains(&path)
-                    {
-                        let _ = fs::remove_file(&path);
+            // Delete newly created save files unless keep_saves.
+            if !keep_saves {
+                if let Ok(entries) = fs::read_dir(self.save_dir()) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_file()
+                            && path.extension().is_some_and(|e| e == "sav")
+                            && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("save"))
+                            && !existing_paths.contains(&path)
+                        {
+                            let _ = fs::remove_file(&path);
+                        }
                     }
                 }
             }
@@ -734,14 +736,6 @@ impl Vm {
             // not pre-load inputs and not the selected input itself.
             self.ctrl_z.replay = self.ctrl_z.inputs[base..end].iter().cloned().collect();
             self.load_slot(slot)?;
-            Err(Ctrl::Begin("__LOADED".into()))
-        } else if in_generation {
-            // keep_saves: replay this generation's inputs before the selected
-            // one but leave the save files as they are.
-            self.ctrl_z.replay = self.ctrl_z.inputs[base..end].iter().cloned().collect();
-            let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
-            self.rng.set_state(&lp.rng);
-            self.load_slot(lp.slot)?;
             Err(Ctrl::Begin("__LOADED".into()))
         } else {
             // Generation 0: restore initial RNG and go to title.
