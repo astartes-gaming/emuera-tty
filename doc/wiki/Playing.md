@@ -52,6 +52,17 @@ Emuera games are menus of numbered choices like `[100] Wake Up`.
 - **Redraw** a garbled screen: Ctrl-L. **Quit**: Ctrl-C (save first!).
   Ctrl-C also works while the game is busy computing, so a script stuck
   in a loop can always be stopped; the screen keeps updating meanwhile.
+- **Undo with CTRL-Z** (if the game's `Ctrl-Zで元に戻す機能を有効にする`
+  setting is on): rewinds to the title screen (or the last loaded save slot)
+  and replays every input you made except the last one, so your last choice
+  is undone. Repeated CTRL-Z goes back one input further. The settings
+  overlay's *Input history* action (shown when CTRL-Z undo is on) lets you
+  pick any earlier input point to revert to; each entry shows a button click
+  as `value -> label`, a typed input as its text, and a WAIT as `[WAIT]`
+  followed by the last printed line. Reverting pre-fills the input bar so
+  you can edit it before sending. *Ctrl-Z behavior* picks what happens: `undo`
+  (revert this generation's saves), `undo-keepsave` (keep them), `prompt` (ask
+  first), or `none` (CTRL-Z does nothing).
 - **The bottom row** shows, on the right, the number the button under the
   mouse sends (`→ 105`, also for buttons that don't show it, like map
   squares) and the function asking for input. While a script computes
@@ -64,6 +75,45 @@ Emuera games are menus of numbered choices like `[100] Wake Up`.
   queued translations that didn't return and `cache` counts translations
   currently stored in memory. On the left, there is a `[ Settings ]` button
   that can be clicked with a mouse, primarily for users that prefer it.
+
+## CTRL-Z undo
+
+If the game's `Ctrl-Zで元に戻す機能を有効にする` setting is on, emuera-tty
+records every input you make from the moment the game starts, together with
+the initial random-generator state. Pressing CTRL-Z rewinds:
+
+1. The initial RNG state is restored.
+2. The game goes back to the title screen (or, if you loaded a save during
+   this play session, to that save's slot).
+3. Every recorded input except the last one is replayed, so your last choice
+   is undone.
+
+Repeated CTRL-Z goes back one input further each time, and inputs made on the
+title screen (before any save exists) can be undone too.
+
+The settings overlay's *Input history* action (shown when CTRL-Z undo is on)
+lists every recorded input, most recent first:
+
+- a button click shows as `value -> label`, e.g. `1 -> [Continue]`;
+- a typed input shows its text;
+- a WAIT shows as `[WAIT]` followed by the last printed line, truncated at
+  30 characters with `…` when cut off.
+
+Pick an entry and confirm: reverting pre-fills the input bar with that input's
+value so you can edit it before pressing Enter — nothing is sent automatically.
+
+The *Ctrl-Z behavior* setting picks what happens:
+
+- `undo`: revert every save slot that existed at the last load back to its
+  load-time bytes, and delete save files created since — so saves made during
+  this generation don't leak into the replay.
+- `undo-keepsave`: replay the inputs but leave the save files as they are.
+- `prompt`: ask whether to back up current saves before reverting.
+- `none`: CTRL-Z does nothing.
+
+Unlike Emuera, which can only undo the last input and needs a save slot to
+reload, emuera-tty replays from game start, so any input since the game
+began can be undone. Saves stay byte-compatible with Emuera both ways.
 
 ## Macros
 

@@ -94,7 +94,7 @@ Every setting of Emuera-EM/EE's settings window (`UI/Framework/Forms/ConfigDialo
 | ポップアップの背景色 (`RikaiColorBack`) | Rikai- Back Color | `Color.FromArgb(0, 0, 0x8B)` | 12 (0,0,139 ×7, 255,255,255 ×5) | as Rikaichanを使用する |
 | ポップアップの文字色 (`RikaiColorText`) | Rikai- Text Color | `Color.FromArgb(0xFF, 0xFF, 0xFF)` | 12 (255,255,255 ×7, 0,0,0 ×5) | as Rikaichanを使用する |
 | 翻訳中の語句を強調表示する (`RikaiUseSeparateBoxes`) | Rikai- Use Separate Boxes | `true` | 12 (YES ×7, NO ×5) | as Rikaichanを使用する |
-| Ctrl-Zで元に戻す機能を有効にする (`Ctrl_Z_Enabled`) | Enable undo with ctrl-z | `false` | 2 (NO ×2) | not yet: undo by reloading the last save and replaying the inputs (task 3.2); no local game turns it on |
+| Ctrl-Zで元に戻す機能を有効にする (`Ctrl_Z_Enabled`) | Enable undo with ctrl-z | `false` | 2 (NO ×2) | honoured: undo replays recorded inputs from game start (or from the last load point), reverting save slots unless `undo-keepsave`; `ctrl_z_behavior` (undo/undo-keepsave/prompt/none) picks what happens, and an input-history action in the settings overlay lets the player revert to any earlier input point (`raw_input_in` and `ctrl_z_revert` in `vm/mod.rs`, `input_history_panel` in `tty.rs`) |
 | 起動時にデバッグウインドウを表示する (`DebugShowWindow`) | Show debug window on startup | `true` |  | not applied: the debug panel covers the game, so it opens on Ctrl-D rather than at start |
 | デバッグウインドウを最前面に表示する (`DebugWindowTopMost`) | Debug window always on top | `true` |  | not applicable: the debug panel fills the terminal |
 | デバッグウィンドウ幅 (`DebugWindowWidth`) | Debug window width | `400` |  | not applicable: the debug panel fills the terminal |

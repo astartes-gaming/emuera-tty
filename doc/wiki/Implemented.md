@@ -75,6 +75,7 @@ and [doc/anchor.md](https://github.com/astartes-gaming/emuera-tty/blob/master/do
   @EVENTTRAIN, @SHOW_STATUS, @SHOW_USERCOM, @EVENTCOMEND, @USERCOM) runs to
   its end, then the command runs.
 - SAVEGAME/LOADGAME menus, SAVEDATA/LOADDATA, SAVEGLOBAL/LOADGLOBAL, @SAVEINFO.
+- CTRL-Z undo (gated by the game's `Ctrl-Zで元に戻す機能を有効にする` setting): records every input from game start together with the initial RNG state; pressing Ctrl-Z rewinds by restoring the RNG, returning to the title screen (or the last loaded save slot), and replaying every input except the last one. The settings overlay's *Input history* action lists all recorded inputs (most recent first; button clicks show `value -> label`; WAITs show `[WAIT] <last PRINT text>`) and lets the player revert to any earlier input point, optionally backing up current saves. The *Ctrl-Z behavior* setting picks `undo` (revert saves), `undo-keepsave` (keep this generation's saves), `prompt` (ask), or `none`.
 
 ## Game data and config files
 

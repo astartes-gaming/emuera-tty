@@ -29,6 +29,8 @@ where marked, apply to the running game:
 | Sound | auto, on, off | PLAYSOUND / PLAYBGM; `auto`: not over SSH |
 | Wheel scrolls | 3, 1, 5, 10 | lines per wheel step |
 | Tab completion | off, on | at an input, Tab completes what is typed to a button's value (by the value's start or a word of the button's text) or an `@` command; Tab again shows the next match. Off by default; Tab at a WAIT skips messages either way |
+| Input history | (action) | the inputs made since the game started (CTRL-Z undo must be on); pick one to go back to that input point. Shown only when CTRL-Z undo is on |
+| Ctrl-Z behavior | undo, undo-keepsave, prompt, none | what Ctrl-Z does: `undo` goes back one input reverting saves; `undo-keepsave` goes back but keeps this generation's saves; `prompt` asks first; `none` does nothing. Shown only when CTRL-Z undo is on |
 | Console mouse | auto, off | gpm / `/dev/input/mice` (next start) |
 | Display | auto, ansi, retro | `retro`: the ASCII terminfo frontend (next start) |
 | Target EE version | EEv56, EEv56-anontw, EEv57 | which Emuera-EE version to emulate for compatibility; `EEv56`: baseline (original emuera-tty behavior); `EEv56-anontw`: EEv56 plus AnonTW fixes from Shakes4cc (string >=/<= fix, CHKDATA version in RESULTS[1], encoding improvements); `EEv57`: official EEv57 (includes string operator fix, CHKDATA version, encoding improvements) |
