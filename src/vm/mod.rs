@@ -44,7 +44,7 @@ pub mod vars;
 use crate::ast::*;
 use crate::console::Console;
 use crate::csvdata::{table_for_var, GameCsv};
-use crate::frontend::{Frontend, InputKind, InputReq, InputResult};
+use crate::frontend::{Frontend, InputEntry, InputKind, InputReq, InputResult};
 use crate::fxhash::{HashMap, HashSet};
 use crate::loader::sjis_len;
 use crate::parser::Program;
@@ -675,8 +675,9 @@ impl Vm {
     /// Revert to an earlier input point: drop `inputs_to_drop` inputs from
     /// the ctrl-z history, optionally back up current saves first, restore
     /// save slots and RNG state (unless `keep_saves`), then replay the
-    /// remaining inputs. The shared implementation behind Ctrl-Z and the
-    /// input-history reverter.
+    /// remaining inputs except the one being reverted to (that one is
+    /// pre-filled in the input box instead). The shared implementation behind
+    /// Ctrl-Z and the input-history reverter.
     pub fn ctrl_z_revert(&mut self, inputs_to_drop: usize, backup_saves: bool, keep_saves: bool) -> VmResult<()> {
         if !self.ctrl_z.enabled {
             return Ok(());
@@ -687,6 +688,15 @@ impl Vm {
         if n == 0 {
             return Ok(());
         }
+        // The entry the player wants to revert to is the last remaining one;
+        // its value is pre-filled in the input box instead of being auto-sent.
+        self.ctrl_z.pending_input = self.ctrl_z.inputs.last().map(|e| e.value.clone());
+        // Clamp base to the post-rewind input count to avoid slice panics when
+        // reverting to an entry before the last load.
+        let base = base.min(self.ctrl_z.inputs.len());
+        // Replay everything before the selected entry (the last one), not the
+        // selected entry itself.
+        let end = self.ctrl_z.inputs.len().saturating_sub(1);
         if backup_saves && in_generation {
             self.backup_current_saves()?;
         }
@@ -721,15 +731,14 @@ impl Vm {
                 }
             }
             // Only replay inputs from this generation (after the load),
-            // not pre-load inputs.
-            self.ctrl_z.replay = self.ctrl_z.inputs[base..].iter().cloned().collect();
+            // not pre-load inputs and not the selected input itself.
+            self.ctrl_z.replay = self.ctrl_z.inputs[base..end].iter().cloned().collect();
             self.load_slot(slot)?;
             Err(Ctrl::Begin("__LOADED".into()))
         } else if in_generation {
-            // keep_saves: replay this generation's inputs but leave the
-            // save files as they are; still need to go back to before the
-            // dropped inputs, so replay from base.
-            self.ctrl_z.replay = self.ctrl_z.inputs[base..].iter().cloned().collect();
+            // keep_saves: replay this generation's inputs before the selected
+            // one but leave the save files as they are.
+            self.ctrl_z.replay = self.ctrl_z.inputs[base..end].iter().cloned().collect();
             let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
             self.rng.set_state(&lp.rng);
             self.load_slot(lp.slot)?;
@@ -737,6 +746,7 @@ impl Vm {
         } else {
             // Generation 0: restore initial RNG and go to title.
             self.rng.set_state(&self.ctrl_z.initial_rng_state);
+            self.ctrl_z.replay = self.ctrl_z.inputs[..end].iter().cloned().collect();
             Err(Ctrl::Begin("TITLE".into()))
         }
     }
@@ -777,7 +787,7 @@ impl Vm {
     /// The recorded ctrl-z inputs, oldest first. Exposed so the Tty
     /// settings overlay can show the history list.
     #[allow(dead_code)]
-    pub fn ctrl_z_inputs(&self) -> &[String] {
+    pub fn ctrl_z_inputs(&self) -> &[InputEntry] {
         &self.ctrl_z.inputs
     }
 
@@ -3200,6 +3210,7 @@ impl Vm {
         // IS_PRINT flag), and a script INPUT under it is an error
         if self.con.skip_disp {
             if req.kind == InputKind::Wait {
+                self.ctrl_z.record("", &self.con.last_print);
                 return Ok(Some(String::new()));
             }
             if !self.con.skip_user {
@@ -3215,6 +3226,7 @@ impl Vm {
         // by itself until an input needs a value or a FORCEWAIT, as in Emuera
         if self.mes_skip {
             if req.kind == InputKind::Wait && !req.stop_skip {
+                self.ctrl_z.record("", &self.con.last_print);
                 return Ok(Some(String::new()));
             }
             self.mes_skip = false;
@@ -3263,8 +3275,10 @@ impl Vm {
             }
             None => {
                 // expose the recorded inputs so the Tty settings overlay can show
-                // the history list
-                self.fe.set_ctrl_z_inputs(&self.ctrl_z.inputs);
+                // the history list, with an optional value to pre-fill in the
+                // input box when reverting to an earlier input point
+                let prefill = self.ctrl_z.pending_input.take();
+                self.fe.set_ctrl_z_inputs(&self.ctrl_z.inputs, prefill.as_deref());
                 self.fe.input(&mut self.con, &mut self.res, req)
             }
         };
@@ -3286,15 +3300,24 @@ impl Vm {
             r => r,
         };
         match r {
-            InputResult::Line(s) | InputResult::Text(s) => {
+            InputResult::Line(s) => {
                 self.last_input = s.clone();
-                self.ctrl_z.record(&s);
+                self.ctrl_z.record(&s, &s);
                 Ok(Some(s))
+            }
+            InputResult::Text { value, label } => {
+                self.last_input = value.clone();
+                // a WAIT has an empty value: show the last printed line as
+                // its history label so `[WAIT] <last PRINT>` appears even
+                // when it wasn't skipped
+                let label = if value.is_empty() { &self.con.last_print } else { &label };
+                self.ctrl_z.record(&value, label);
+                Ok(Some(value))
             }
             InputResult::Skip(s) => {
                 self.mes_skip = true;
                 self.last_input = s.clone();
-                self.ctrl_z.record(&s);
+                self.ctrl_z.record(&s, &s);
                 Ok(Some(s))
             }
             InputResult::Timeout => Ok(None),
@@ -3322,7 +3345,7 @@ impl Vm {
         if skip {
             InputResult::Skip(s)
         } else {
-            InputResult::Text(s)
+            InputResult::Text { value: s.clone(), label: s }
         }
     }
 

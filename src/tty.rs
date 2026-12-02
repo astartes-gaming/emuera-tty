@@ -16,7 +16,7 @@
 
 use crate::ast::Align;
 use crate::console::{Console, Line, Rgb, Seg, Style};
-use crate::frontend::{Frontend, InputKind, InputReq, InputResult};
+use crate::frontend::{Frontend, InputEntry, InputKind, InputReq, InputResult};
 use crate::gfx::{self, Backend, Placement};
 use crate::resources::Resources;
 use crate::vm::value::Value;
@@ -1057,7 +1057,11 @@ pub struct Tty {
     setting_note: String,
     /// the VM's recorded ctrl-z inputs, refreshed before each input request:
     /// the settings overlay shows them in the history list.
-    ctrl_z_inputs: Vec<String>,
+    ctrl_z_inputs: Vec<InputEntry>,
+    /// a value to pre-fill in the input box when reverting to an earlier
+    /// input point via the history UI (set by `set_ctrl_z_inputs`,
+    /// consumed on the next `input`).
+    pending_prefill: Option<String>,
     /// live translation of character dialog (see `mt`): the translator, and
     /// into / from which language, and what (dialog, all)
     mt: Option<crate::mt::Mt>,
@@ -1461,6 +1465,7 @@ impl Tty {
             blink_at: Instant::now() + Duration::from_millis(530),
             setting_note: String::new(),
             ctrl_z_inputs: Vec::new(),
+            pending_prefill: None,
             mt: None,
             tr_to: String::new(),
             tr_from: "auto".into(),
@@ -3744,20 +3749,36 @@ impl Tty {
     /// return the overlay exit for reverting (or None if cancelled).
     fn input_history_panel(&mut self, con: &mut Console, res: &mut Resources, req: &InputReq) -> Option<OverlayExit> {
         use crate::tty::saves::Pick;
-        let inputs: Vec<String> = self.ctrl_z_inputs.clone();
+        let inputs: Vec<InputEntry> = self.ctrl_z_inputs.clone();
         if inputs.is_empty() {
             return None;
         }
-        let n = inputs.len();
         let mut sel = 0usize;
+        let truncate = |s: &str| -> String {
+            let mut cs = s.chars();
+            let head: String = cs.by_ref().take(30).collect();
+            if cs.next().is_some() {
+                format!("{head}...")
+            } else {
+                head
+            }
+        };
         let rows: Vec<String> = inputs
             .iter()
-            .enumerate()
             .rev()
-            .map(|(i, s)| {
-                let ago = n - 1 - i;
-                let display = if s.is_empty() { t!("[WAIT]") } else { s.clone() };
-                format!("{:3}  {}", ago, display)
+            .map(|entry| {
+                if entry.value.is_empty() {
+                    if entry.label.is_empty() {
+                        t!("[WAIT]")
+                    } else {
+                        format!("[WAIT] {}", truncate(&entry.label))
+                    }
+                } else if entry.label != entry.value {
+                    // a button click: show the bound number plus its label text
+                    format!("{} -> {}", entry.value, entry.label)
+                } else {
+                    entry.label.clone()
+                }
             })
             .collect();
         let help = t!("↑↓ choose  Enter pick  Esc back");
@@ -5231,8 +5252,9 @@ impl Frontend for Tty {
 
     /// The VM's current ctrl-z input history, refreshed before each input
     /// request so the settings overlay can show it.
-    fn set_ctrl_z_inputs(&mut self, inputs: &[String]) {
+    fn set_ctrl_z_inputs(&mut self, inputs: &[InputEntry], prefill: Option<&str>) {
         self.ctrl_z_inputs = inputs.to_vec();
+        self.pending_prefill = prefill.map(|s| s.to_string());
     }
 
     /// Show the console and wait for input: typed text + Enter, a button
@@ -5244,7 +5266,11 @@ impl Frontend for Tty {
             return self.debug_panel(con, res, req);
         }
         if !std::mem::take(&mut self.keep_buf) || req.kind == InputKind::Wait {
-            self.line.clear();
+            if let Some(prefill) = self.pending_prefill.take() {
+                self.line.set(&prefill);
+            } else {
+                self.line.clear();
+            }
         }
         self.macros_on = con.key_macro;
         if self.macros_on {
@@ -5421,7 +5447,7 @@ impl Frontend for Tty {
                         }
                         0 if press => {
                             if req.kind == InputKind::Wait {
-                                return InputResult::Text(String::new());
+                                return InputResult::Text { value: String::new(), label: String::new() };
                             }
                             if let Some(b) = self.click_at(x, y) {
                                 // a click goes through Emuera's input box,
@@ -5433,7 +5459,9 @@ impl Frontend for Tty {
                                     con.print_ex(&v, false);
                                     con.newline();
                                 }
-                                return InputResult::Text(v);
+                                let label =
+                                    con.button_labels().iter().find(|(val, _)| val.to_string() == v).map(|(_, lbl)| lbl.clone()).unwrap_or_else(|| v.clone());
+                                return InputResult::Text { value: v, label };
                             }
                         }
                         // a middle click on a translated line flips it
@@ -5558,7 +5586,7 @@ impl Frontend for Tty {
                         con.reset_style();
                         con.print_ex(&s, false);
                         con.newline();
-                        return InputResult::Text(s);
+                        return InputResult::Text { value: s.clone(), label: s };
                     }
                     self.line.insert(c);
                     redraw = true;

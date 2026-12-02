@@ -293,7 +293,7 @@ impl Frontend for Mcp {
         self.flush(con, res);
         if req.kind == InputKind::Wait && self.auto_wait && self.pending.is_some() && self.waits_passed < MAX_AUTO_WAITS {
             self.waits_passed += 1;
-            return InputResult::Text(String::new());
+            return InputResult::Text { value: String::new(), label: String::new() };
         }
         self.waiting = match req.kind {
             InputKind::Int => "a number (INPUT)",

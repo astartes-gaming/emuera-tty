@@ -1325,7 +1325,7 @@ impl Retro {
             match k {
                 Key::CtrlC => return done(self, InputResult::Quit),
                 Key::Skip if req.kind == InputKind::Wait => return done(self, InputResult::Skip(String::new())),
-                _ if req.kind == InputKind::Wait => return done(self, InputResult::Text(String::new())),
+                _ if req.kind == InputKind::Wait => return done(self, InputResult::Text { value: String::new(), label: String::new() }),
                 Key::Enter => {
                     let s = std::mem::take(&mut self.buf);
                     return done(self, InputResult::Line(s));
@@ -1346,7 +1346,7 @@ impl Retro {
                 }
                 Key::Char(c) => {
                     if req.one {
-                        return done(self, InputResult::Text(c.to_string()));
+                        return done(self, InputResult::Text { value: c.to_string(), label: c.to_string() });
                     }
                     self.buf.push(c);
                     let g = self.cs.glyph(c, if c.is_ascii() { 1 } else { emu_width(c) });
@@ -1412,7 +1412,7 @@ impl Frontend for Retro {
                 Key::Skip if req.kind == InputKind::Wait => return InputResult::Skip(String::new()),
                 _ if req.kind == InputKind::Wait => {
                     if k != Key::Other {
-                        return InputResult::Text(String::new());
+                        return InputResult::Text { value: String::new(), label: String::new() };
                     }
                     redraw = false;
                 }
@@ -1423,7 +1423,7 @@ impl Frontend for Retro {
                 Key::Esc | Key::CtrlU => self.buf.clear(),
                 Key::Char(c) => {
                     if req.one {
-                        return InputResult::Text(c.to_string());
+                        return InputResult::Text { value: c.to_string(), label: c.to_string() };
                     }
                     self.buf.push(c);
                 }

@@ -924,7 +924,7 @@ impl AndroidFe {
         if is_wait {
             r.print(b"\n");
             r.prep_us += t_enter.elapsed().as_micros() as u64;
-            return InputResult::Text(String::new());
+            return InputResult::Text { value: String::new(), label: String::new() };
         }
         let vals: Vec<String> = con.button_values().iter().map(|v| v.to_string().replace(',', "\\,")).collect();
         if !vals.is_empty() {
@@ -1079,7 +1079,7 @@ impl Frontend for AndroidFe {
                     self.sync(con, res, kind, false);
                     continue;
                 }
-                Some(Msg::Click(v)) => InputResult::Text(v),
+                Some(Msg::Click(v)) => InputResult::Text { value: v.clone(), label: v },
                 Some(Msg::Line(s)) => InputResult::Line(s),
                 Some(Msg::Skip) => InputResult::Skip(String::new()),
                 Some(Msg::Hotkey(h)) => InputResult::Hotkey(h),

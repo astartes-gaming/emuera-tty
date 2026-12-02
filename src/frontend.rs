@@ -82,7 +82,7 @@ pub fn raw_from_input(r: InputResult) -> RawInput {
         InputResult::Hotkey(h) => RawInput::Hotkey(h),
         // (only the TUI has a debug panel, and it handles its own)
         InputResult::Timeout | InputResult::Debug(_) | InputResult::CtrlZRevert { .. } => RawInput::Timeout,
-        InputResult::Text(t) | InputResult::Line(t) | InputResult::Skip(t) => {
+        InputResult::Text { value: t, .. } | InputResult::Line(t) | InputResult::Skip(t) => {
             if let Some(click) = typed_click(&t) {
                 return click;
             }
@@ -121,9 +121,21 @@ pub fn typed_click(typed: &str) -> Option<RawInput> {
     Some(RawInput::Click { btn, cell: (0, 0), button })
 }
 
+/// One recorded input: the value sent to the VM on replay, and the text
+/// shown in the input-history UI (button label for clicks, the typed text
+/// otherwise, `[WAIT] …` for skipped waits).
+#[derive(Debug, Clone, PartialEq)]
+pub struct InputEntry {
+    pub value: String,
+    pub label: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputResult {
-    Text(String),
+    Text {
+        value: String,
+        label: String,
+    },
     /// a line typed and entered: the VM expands its macro syntax (`\n`,
     /// `\e`, `(…)*n`, see `macros.rs`) into the inputs it stands for
     Line(String),
@@ -269,8 +281,9 @@ pub trait Frontend {
     fn set_game(&mut self, _game: &std::path::Path, _save_dir: &std::path::Path) {}
     /// The VM's current ctrl-z input history, so frontends that show it
     /// (the Tty settings overlay) can display it. Called before each
-    /// `input` with the latest recorded inputs.
-    fn set_ctrl_z_inputs(&mut self, _inputs: &[String]) {}
+    /// `input` with the latest recorded inputs, plus an optional value to
+    /// pre-fill in the input box when reverting to an earlier input point.
+    fn set_ctrl_z_inputs(&mut self, _inputs: &[InputEntry], _prefill: Option<&str>) {}
     /// Show a Yes/No confirmation dialog (for infinite loop warning, etc.).
     /// Returns true for Yes, false for No. Default: false (safe default).
     fn confirm(&mut self, _con: &mut Console, _res: &mut Resources, _msg: &str) -> bool {
@@ -374,7 +387,7 @@ impl Frontend for Headless {
             if !self.log_style {
                 println!();
             }
-            return InputResult::Text(String::new());
+            return InputResult::Text { value: String::new(), label: String::new() };
         }
         // EMUERA_LIST_BUTTONS=1: the values the buttons on screen send, even
         // those that don't show a number (map cells), for scripted play

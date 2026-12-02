@@ -311,6 +311,9 @@ pub struct Console {
     /// Buttons on lines of this generation are clickable
     /// (`lastButtonGeneration`); see `begin_input`.
     pub valid_gen: u64,
+    /// Text of the last completed printed line, for input-history WAIT
+    /// display (`[WAIT] <last print text>`).
+    pub last_print: String,
     /// buttons were printed since the last input request
     buttons_since_input: bool,
     /// where the last input request came from (function, instruction)
@@ -411,6 +414,7 @@ impl Console {
             waits: 0,
             src_files: Vec::new(),
             valid_gen: 0,
+            last_print: String::new(),
             buttons_since_input: false,
             last_input_site: None,
             last_input_int: true,
@@ -565,6 +569,8 @@ impl Console {
         self.drop_temp();
         let segs = std::mem::take(&mut self.cur);
         let segs = auto_buttons(segs);
+        // capture the text of the line just completed, for WAIT history display
+        self.last_print = segs.iter().filter_map(|s| if let Seg::Text { text, .. } = s { Some(text.as_str()) } else { None }).collect();
         let align = self.cur_align.take().unwrap_or(self.align);
         if segs.iter().any(|s| matches!(s, Seg::Text { button, .. } | Seg::Image { button, .. } | Seg::Rect { button, .. } if is_button(button))) {
             // new buttons are the clickable ones (UpdateGeneration)
@@ -596,6 +602,7 @@ impl Console {
             self.newline();
         }
         let text = self.untabbed(text).into_owned();
+        self.last_print = text.clone();
         self.lines.push(Line {
             segs: vec![Seg::Text { text, style: self.style.clone(), button: None, auto: false }],
             align: self.align,

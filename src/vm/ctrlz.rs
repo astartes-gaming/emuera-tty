@@ -18,6 +18,8 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
+use crate::frontend::InputEntry;
+
 /// A snapshot of save-state taken when a load succeeds.
 pub(crate) struct LoadPoint {
     /// The slot that was loaded.
@@ -40,7 +42,7 @@ pub struct CtrlZ {
     pub initial_rng_state: [u64; 625],
     /// Completed inputs since the game started, oldest first. The master
     /// list: each undo pops its last element (the input being undone).
-    pub inputs: Vec<String>,
+    pub inputs: Vec<InputEntry>,
     /// Load points, one per successful load. The last one governs the
     /// current generation.
     pub load_points: Vec<LoadPoint>,
@@ -49,22 +51,36 @@ pub struct CtrlZ {
     pub rewind_in_progress: bool,
     /// Inputs being replayed during a rewind (a clone of `inputs`), fed to
     /// `raw_input` instead of prompting the frontend.
-    pub replay: VecDeque<String>,
+    pub replay: VecDeque<InputEntry>,
     /// While true, `raw_input` returns the next element of `replay` instead
     /// of prompting. Stays true until the last replayed input has been
     /// handed out, so it isn't re-recorded.
     pub replaying: bool,
+    /// Value to pre-fill in the frontend's input box when reverting to an
+    /// earlier input point via the history UI (set by `ctrl_z_revert`,
+    /// consumed before the next `fe.input`).
+    pub pending_input: Option<String>,
 }
 
 impl CtrlZ {
     pub fn new(enabled: bool, initial_rng_state: [u64; 625]) -> Self {
-        Self { enabled, initial_rng_state, inputs: Vec::new(), load_points: Vec::new(), rewind_in_progress: false, replay: VecDeque::new(), replaying: false }
+        Self {
+            enabled,
+            initial_rng_state,
+            inputs: Vec::new(),
+            load_points: Vec::new(),
+            rewind_in_progress: false,
+            replay: VecDeque::new(),
+            replaying: false,
+            pending_input: None,
+        }
     }
 
-    /// Record one completed input (the value stored as RESULT / RESULTS).
-    pub fn record(&mut self, s: &str) {
+    /// Record one completed input (the value stored as RESULT / RESULTS)
+    /// together with the text shown in the history UI.
+    pub fn record(&mut self, value: &str, label: &str) {
         if self.enabled && !self.rewind_in_progress && !self.replaying {
-            self.inputs.push(s.to_string());
+            self.inputs.push(InputEntry { value: value.to_string(), label: label.to_string() });
         }
     }
 
@@ -115,13 +131,13 @@ impl CtrlZ {
         popped
     }
 
-    /// Hand out the next replayed input, or `None` when the replay is
+    /// Hand out the next replayed input value, or `None` when the replay is
     /// exhausted (normal prompting resumes on the *next* request, so the
     /// last replayed input is handed out while `replaying` is still true and
     /// isn't re-recorded).
     pub fn next_replay(&mut self) -> Option<String> {
         match self.replay.pop_front() {
-            Some(s) => Some(s),
+            Some(entry) => Some(entry.value),
             None => {
                 self.replaying = false;
                 self.rewind_in_progress = false;
@@ -138,44 +154,44 @@ mod test {
     #[test]
     fn record_stores_when_enabled() {
         let mut c = CtrlZ::new(true, [0; 625]);
-        c.record("3");
-        c.record("hello");
-        assert_eq!(c.inputs, vec!["3", "hello"]);
+        c.record("3", "3");
+        c.record("hello", "hello");
+        assert_eq!(c.inputs, vec![InputEntry { value: "3".into(), label: "3".into() }, InputEntry { value: "hello".into(), label: "hello".into() }]);
     }
 
     #[test]
     fn record_skips_when_disabled() {
         let mut c = CtrlZ::new(false, [0; 625]);
-        c.record("3");
+        c.record("3", "3");
         assert!(c.inputs.is_empty());
     }
 
     #[test]
     fn record_skips_during_rewind() {
         let mut c = CtrlZ::new(true, [0; 625]);
-        c.record("a");
-        c.record("b");
+        c.record("a", "a");
+        c.record("b", "b");
         assert!(c.begin_rewind());
-        c.record("c"); // must not be stored while rewinding
-        assert_eq!(c.inputs, vec!["a"]);
+        c.record("c", "c"); // must not be stored while rewinding
+        assert_eq!(c.inputs, vec![InputEntry { value: "a".into(), label: "a".into() }]);
     }
 
     #[test]
     fn begin_rewind_needs_an_input() {
         let mut c = CtrlZ::new(true, [0; 625]);
         assert!(!c.begin_rewind()); // no inputs yet
-        c.record("x");
+        c.record("x", "x");
         assert!(c.begin_rewind());
     }
 
     #[test]
     fn rewind_pops_last_input_and_replays_rest() {
         let mut c = CtrlZ::new(true, [0; 625]);
-        c.record("1");
-        c.record("2");
-        c.record("3");
+        c.record("1", "1");
+        c.record("2", "2");
+        c.record("3", "3");
         assert!(c.begin_rewind()); // undo "3", replay ["1", "2"]
-        assert_eq!(c.inputs, vec!["1", "2"]);
+        assert_eq!(c.inputs, vec![InputEntry { value: "1".into(), label: "1".into() }, InputEntry { value: "2".into(), label: "2".into() }]);
         assert_eq!(c.next_replay(), Some("1".to_string()));
         assert_eq!(c.next_replay(), Some("2".to_string()));
         assert_eq!(c.next_replay(), None);
@@ -186,12 +202,12 @@ mod test {
     #[test]
     fn repeated_rewind_goes_back_further() {
         let mut c = CtrlZ::new(true, [0; 625]);
-        c.record("1");
-        c.record("2");
-        c.record("3");
+        c.record("1", "1");
+        c.record("2", "2");
+        c.record("3", "3");
         assert!(c.begin_rewind()); // replay ["1", "2"]
         assert!(c.begin_rewind()); // undo "2", replay ["1"]
-        assert_eq!(c.inputs, vec!["1"]);
+        assert_eq!(c.inputs, vec![InputEntry { value: "1".into(), label: "1".into() }]);
         assert_eq!(c.next_replay(), Some("1".to_string()));
         assert_eq!(c.next_replay(), None);
     }
@@ -200,17 +216,17 @@ mod test {
     fn generation_base_without_loads() {
         let mut c = CtrlZ::new(true, [0; 625]);
         assert_eq!(c.generation_base(), 0);
-        c.record("x");
+        c.record("x", "x");
         assert_eq!(c.generation_base(), 0);
     }
 
     #[test]
     fn generation_base_after_load() {
         let mut c = CtrlZ::new(true, [0; 625]);
-        c.record("before");
+        c.record("before", "before");
         c.on_load(1, [0; 625], Vec::new(), Vec::new());
         assert_eq!(c.generation_base(), 1);
-        c.record("after");
+        c.record("after", "after");
         assert_eq!(c.generation_base(), 1);
     }
 
@@ -227,7 +243,7 @@ mod test {
     #[test]
     fn on_load_during_rewind_is_noop() {
         let mut c = CtrlZ::new(true, [0; 625]);
-        c.record("x");
+        c.record("x", "x");
         assert!(c.begin_rewind());
         c.on_load(1, [9; 625], Vec::new(), Vec::new()); // must not push during rewind
         assert_eq!(c.load_points.len(), 0);
