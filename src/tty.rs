@@ -1058,6 +1058,10 @@ pub struct Tty {
     /// the VM's recorded ctrl-z inputs, refreshed before each input request:
     /// the settings overlay shows them in the history list.
     ctrl_z_inputs: Vec<InputEntry>,
+    /// during a CTRL-Z rewind: how many inputs remain to be replayed, and the
+    /// delay (ms) between them; shown in the top bar while replaying.
+    ctrl_z_replay_remaining: usize,
+    ctrl_z_replay_delay_ms: u64,
     /// a value to pre-fill in the input box when reverting to an earlier
     /// input point via the history UI (set by `set_ctrl_z_inputs`,
     /// consumed on the next `input`).
@@ -1465,6 +1469,8 @@ impl Tty {
             blink_at: Instant::now() + Duration::from_millis(530),
             setting_note: String::new(),
             ctrl_z_inputs: Vec::new(),
+            ctrl_z_replay_remaining: 0,
+            ctrl_z_replay_delay_ms: 0,
             pending_prefill: None,
             mt: None,
             tr_to: String::new(),
@@ -4655,13 +4661,25 @@ impl Tty {
                 right_styled.push(tr_text);
             }
         }
+        let mut right_start: Option<usize> = None;
         if !right_plain.is_empty() {
             let right_text_plain = right_plain.join("  ");
             let right_text_styled = right_styled.join("  ");
             let right_width = crate::i18n::width(&right_text_plain);
             let start_col = cols.saturating_sub(right_width);
+            right_start = Some(start_col);
             if start_col > settings_width {
                 let _ = write!(out, "\x1b[1;{}H{}", start_col + 1, right_text_styled);
+            }
+        }
+        // Center: CTRL-Z replay progress while a rewind is underway
+        if self.ctrl_z_replay_remaining > 0 {
+            let tr = t!("replaying {remaining} inputs ({delay}ms)", remaining = self.ctrl_z_replay_remaining, delay = self.ctrl_z_replay_delay_ms);
+            let width = crate::i18n::width(&tr);
+            let start_col = cols.saturating_sub(width) / 2;
+            let right_start = right_start.unwrap_or(cols);
+            if start_col > settings_width && start_col + width <= right_start {
+                let _ = write!(out, "\x1b[1;{}H{}", start_col + 1, tr);
             }
         }
         // Reset colors at the end
@@ -5255,6 +5273,13 @@ impl Frontend for Tty {
     fn set_ctrl_z_inputs(&mut self, inputs: &[InputEntry], prefill: Option<&str>) {
         self.ctrl_z_inputs = inputs.to_vec();
         self.pending_prefill = prefill.map(|s| s.to_string());
+    }
+
+    /// The VM reports replay progress here during a CTRL-Z rewind so the top
+    /// bar can show how many inputs are still being replayed.
+    fn ctrl_z_replay(&mut self, remaining: usize, delay_ms: u64) {
+        self.ctrl_z_replay_remaining = remaining;
+        self.ctrl_z_replay_delay_ms = delay_ms;
     }
 
     /// Show the console and wait for input: typed text + Enter, a button

@@ -1435,6 +1435,14 @@ msgid "undo: go back one input, reverting saves; undo-backupsave: back up saves 
 msgstr ""
 
 #: src/settings.rs
+msgid "Delay between inputs (on undo)"
+msgstr ""
+
+#: src/settings.rs
+msgid "how long to wait between replayed inputs while CTRL-Z rewinds (default: 20 ms); EMUERA_CTRL_Z_REPLAY_MS locks this to any number of milliseconds"
+msgstr ""
+
+#: src/settings.rs
 msgid "wide, narrow, single or osc66: how box drawing and symbols get Emuera's two columns"
 msgstr ""
 
@@ -1456,6 +1464,10 @@ msgstr ""
 
 #: src/settings.rs
 msgid "truecolor, 256 or 16: the colour depth, when detection guesses wrong"
+msgstr ""
+
+#: src/settings.rs
+msgid "any number of ms: delay between replayed inputs while CTRL-Z rewinds; locks the Delay between inputs (on undo) setting"
 msgstr ""
 
 #: src/settings.rs
@@ -2276,6 +2288,11 @@ msgstr ""
 #: src/tty.rs
 #, no-c-format
 msgid "translating {queued}, failed {failed}, cached {cached}"
+msgstr ""
+
+#: src/tty.rs
+#, no-c-format
+msgid "replaying {remaining} inputs ({delay}ms)"
 msgstr ""
 
 #: src/tty.rs

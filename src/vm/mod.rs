@@ -688,6 +688,10 @@ impl Vm {
         if n == 0 {
             return Ok(());
         }
+        // Emuera's GotoTitle clears the screen when going back to the title;
+        // undo does the same for the scrollback so the replay starts clean.
+        self.con.clear_lines(usize::MAX);
+        self.con.cur.clear();
         // The entry the player wants to revert to is the last remaining one;
         // its value is pre-filled in the input box instead of being auto-sent.
         self.ctrl_z.pending_input = self.ctrl_z.inputs.last().map(|e| e.value.clone());
@@ -783,6 +787,19 @@ impl Vm {
     #[allow(dead_code)]
     pub fn ctrl_z_inputs(&self) -> &[InputEntry] {
         &self.ctrl_z.inputs
+    }
+
+    /// Milliseconds to sleep between replayed inputs during a CTRL-Z rewind.
+    /// `EMUERA_CTRL_Z_REPLAY_MS=N` locks this to any number of milliseconds;
+    /// otherwise the `ctrl_z_replay_delay` setting applies (instant = 0).
+    /// Read live so the setting takes effect without restarting.
+    fn ctrl_z_replay_delay_ms() -> u64 {
+        std::env::var("EMUERA_CTRL_Z_REPLAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or_else(|| {
+            match crate::settings::Settings::load().get("ctrl_z_replay_delay") {
+                "instant" => 0,
+                v => v.parse::<u64>().unwrap_or(0),
+            }
+        })
     }
 
     /// Read the game's settings again (changed on the settings page).
@@ -3196,8 +3213,27 @@ impl Vm {
         // next_replay clears the replaying flag when the queue is exhausted,
         // so normal prompting resumes then.
         if self.ctrl_z.replaying {
-            if let Some(s) = self.ctrl_z.next_replay() {
-                return Ok(Some(s));
+            match self.ctrl_z.next_replay() {
+                Some(s) => {
+                    // a small delay between replayed inputs lets games that can't
+                    // keep up with a back-to-back replay catch up. Waits are
+                    // blasted through with their empty value so replays run
+                    // fully automatically; the target input (which may itself
+                    // be a wait) is presented to the player after the replay
+                    // finishes, via `pending_input`.
+                    let delay_ms = Self::ctrl_z_replay_delay_ms();
+                    // inputs still queued to replay, including this one (countdown)
+                    let remaining = self.ctrl_z.replay.len() + 1;
+                    self.fe.ctrl_z_replay(remaining, delay_ms);
+                    if delay_ms > 0 {
+                        std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                        // redraw so the top bar shows replay progress during the pause
+                        self.fe.refresh(&mut self.con, &mut self.res);
+                    }
+                    return Ok(Some(s));
+                }
+                // replay exhausted: clear the top bar progress text
+                None => self.fe.ctrl_z_replay(0, 0),
             }
         }
         // SKIPDISP skips the WAIT family along with the prints (Emuera's
@@ -3270,7 +3306,9 @@ impl Vm {
             None => {
                 // expose the recorded inputs so the Tty settings overlay can show
                 // the history list, with an optional value to pre-fill in the
-                // input box when reverting to an earlier input point
+                // input box when reverting to an earlier input point. After the
+                // replay finishes, the target input (a wait included) is
+                // presented here with its prefill, so the player confirms it.
                 let prefill = self.ctrl_z.pending_input.take();
                 self.fe.set_ctrl_z_inputs(&self.ctrl_z.inputs, prefill.as_deref());
                 self.fe.input(&mut self.con, &mut self.res, req)

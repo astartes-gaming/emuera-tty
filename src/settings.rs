@@ -36,6 +36,9 @@ pub struct Item {
     pub key: &'static str,
     pub label: &'static str,
     pub choices: &'static [&'static str],
+    /// The default value shown when the player hasn't chosen one. `None` falls
+    /// back to the first choice; set `Some("…")` to default to another value.
+    pub default: Option<&'static str>,
     pub live: bool,
     pub group: &'static str,
     pub applies_on_android: bool,
@@ -53,6 +56,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("the language of emuera-tty's own menus and messages, not the game's (auto: the system's)"),
+        default: None,
     },
     Item {
         key: "images",
@@ -63,8 +67,9 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: Some("only \"none\" means anything: the app stops drawing pictures; the terminal protocols do not apply"),
         help: n!("how pictures are drawn (auto: whatever the terminal supports)"),
+        default: None,
     },
-    Item { key: "colors", label: n!("Colours"), choices: &["auto", "truecolor", "256", "16"], live: true, group: "Display", applies_on_android: false, android_limit: Some("the colour depth sent to a terminal; the Android renderer draws its own colours"), help: n!("colour depth sent to the terminal") },
+    Item { key: "colors", label: n!("Colours"), choices: &["auto", "truecolor", "256", "16"], live: true, group: "Display", applies_on_android: false, android_limit: Some("the colour depth sent to a terminal; the Android renderer draws its own colours"), help: n!("colour depth sent to the terminal"), default: None, },
     Item {
         key: "contrast",
         label: n!("Readable colours"),
@@ -74,6 +79,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("lighten coloured text too dark to read (e.g. blue in time stop)"),
+        default: None,
     },
     Item {
         key: "wide",
@@ -84,6 +90,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("how box drawing / symbols get Emuera's two columns (auto: measured)"),
+        default: None,
     },
     Item {
         key: "yen",
@@ -94,6 +101,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("draw \\ as ¥ as Japanese fonts do (auto: when the game's font is one, as Emuera's default MS Gothic)"),
+        default: None,
     },
     Item {
         key: "letters",
@@ -104,6 +112,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("two columns each, as Emuera's MS Gothic draws them, or one (auto: as the game's font, but words in those scripts narrow)"),
+        default: None,
     },
     Item {
         key: "clipboard",
@@ -114,8 +123,9 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("the phone has its own clipboard, not wired to OSC 52"),
         help: n!("put printed text on the clipboard (OSC 52); game: as emuera.config says"),
+        default: None,
     },
-    Item { key: "statusbar", label: n!("Bottom bar details"), choices: &["on", "off"], live: true, group: "Input", applies_on_android: false, android_limit: Some("a touch screen has no hover"), help: n!("the hovered button's value and the running function") },
+    Item { key: "statusbar", label: n!("Bottom bar details"), choices: &["on", "off"], live: true, group: "Input", applies_on_android: false, android_limit: Some("a touch screen has no hover"), help: n!("the hovered button's value and the running function"), default: None, },
     Item {
         key: "memory",
         label: n!("Show memory"),
@@ -125,6 +135,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("show the memory in use in the bottom row (it is always on this page's title)"),
+        default: None,
     },
     Item {
         key: "crashlog",
@@ -135,6 +146,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("the app reports crashes itself (engine.log)"),
         help: n!("after a script error ends the game, save the error and the console to crash_logs/ in the game folder"),
+        default: None,
     },
     Item {
         key: "translator",
@@ -145,6 +157,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: Some("local (Ollama/LMStudio/LibreTranslate), deepl, file; argos/translate-shell need external binaries"),
         help: n!("off: the game shows as it prints itself; auto: whichever is there (this computer's first); local: Ollama, LibreTranslate… only; translate-shell, DeepL: online; file: only the translations read with --translate-load"),
+        default: None,
     },
     Item {
         key: "translate",
@@ -155,6 +168,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: Some("the language to show the game in (needs a Translator other than off)"),
         help: n!("the language to show the game in (needs a Translator other than off)"),
+        default: None,
     },
     Item {
         key: "translate_from",
@@ -165,6 +179,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: Some("the game's language: auto takes Japanese lines from Japanese and English ones from English"),
         help: n!("the game's language: auto takes Japanese lines from Japanese and English ones from English"),
+        default: None,
     },
     Item {
         key: "translate_what",
@@ -175,8 +190,9 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: Some("dialog: what characters say; all: menus and labels too (never maps); auto: all unless into English"),
         help: n!("dialog: what characters say; all: menus and labels too (never maps); auto: all unless into English"),
+        default: None,
     },
-    Item { key: "sound", label: n!("Sound"), choices: &["auto", "on", "off"], live: true, group: "Input", applies_on_android: false, android_limit: Some("the app plays sound with MediaPlayer, not mpv or ffplay"), help: n!("PLAYSOUND / PLAYBGM through mpv, ffplay… (auto: not over SSH)") },
+    Item { key: "sound", label: n!("Sound"), choices: &["auto", "on", "off"], live: true, group: "Input", applies_on_android: false, android_limit: Some("the app plays sound with MediaPlayer, not mpv or ffplay"), help: n!("PLAYSOUND / PLAYBGM through mpv, ffplay… (auto: not over SSH)"), default: None, },
     Item {
         key: "kbdpointer",
         label: n!("Keyboard pointer"),
@@ -186,6 +202,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("there is no pointer on a touch screen"),
         help: n!("cursor keys move a pointer, Insert or Shift+Enter click (PgUp/PgDn scroll); auto: on a text console (Linux, Hurd) without a mouse"),
+        default: None,
     },
     Item {
         key: "gamepad",
@@ -196,8 +213,9 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("the app does not read gamepads"),
         help: n!("Steam Deck, Xbox, PlayStation… pads: d-pad between buttons, stick moves, A click, B skip, X/Y Enter, Start settings, LB/RB page"),
+        default: None,
     },
-    Item { key: "wheel", label: n!("Wheel scrolls"), choices: &["3", "1", "5", "10"], live: true, group: "Input", applies_on_android: true, android_limit: Some("the app's fling scrolls that many lines"), help: n!("lines per mouse-wheel step") },
+    Item { key: "wheel", label: n!("Wheel scrolls"), choices: &["3", "1", "5", "10"], live: true, group: "Input", applies_on_android: true, android_limit: Some("the app's fling scrolls that many lines"), help: n!("lines per mouse-wheel step"), default: None, },
     Item {
         key: "tab_complete",
         label: n!("Tab completion"),
@@ -207,6 +225,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("at an input, Tab completes what is typed to a button's value (by its start or a word of the button's text) or an @ command; Tab again shows the next one"),
+        default: None,
     },
     Item {
         key: "scroll_end_on_key",
@@ -217,6 +236,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("any key press while scrolled back jumps to the end (off: only mouse clicks and Enter do)"),
+        default: None,
     },
     Item {
         key: "warmup",
@@ -227,8 +247,9 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("decode pictures the game used last time in the background at start (auto: on unless headless)"),
+        default: None,
     },
-    Item { key: "mouse", label: n!("Console mouse"), choices: &["auto", "off"], live: false, group: "Advanced", applies_on_android: false, android_limit: Some("gpm and /dev/input/mice on the Linux console"), help: n!("gpm / /dev/input/mice on the Linux console") },
+    Item { key: "mouse", label: n!("Console mouse"), choices: &["auto", "off"], live: false, group: "Advanced", applies_on_android: false, android_limit: Some("gpm and /dev/input/mice on the Linux console"), help: n!("gpm / /dev/input/mice on the Linux console"), default: None, },
     Item {
         key: "frontend",
         label: n!("Display"),
@@ -238,6 +259,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("ANSI and retro output are for terminals"),
         help: n!("retro: ASCII through terminfo, for old or dumb terminals"),
+        default: None,
     },
     Item {
         key: "ee_version",
@@ -248,6 +270,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: true,
         android_limit: None,
         help: n!("which Emuera-EE version to emulate (EEv56: baseline; EEv56-anontw: EEv56 plus AnonTW fixes from Shakes4cc; EEv57: official EEv57)"),
+        default: None,
     },
     Item {
         key: "input_history",
@@ -258,6 +281,7 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("the Tty settings overlay on desktop"),
         help: n!("the inputs made since the game started (CTRL-Z undo must be on); pick one to go back to that input point"),
+        default: None,
     },
     Item {
         key: "ctrl_z_behavior",
@@ -268,6 +292,18 @@ pub const ITEMS: &[Item] = &[
         applies_on_android: false,
         android_limit: Some("the Tty settings overlay on desktop"),
         help: n!("undo: go back one input, reverting saves; undo-backupsave: back up saves first, then go back one input reverting saves; prompt: confirm before going back; none: Ctrl-Z does nothing"),
+        default: None,
+    },
+    Item {
+        key: "ctrl_z_replay_delay",
+        label: n!("Delay between inputs (on undo)"),
+        choices: &["instant", "1", "3", "5", "10", "20", "30", "40", "50"],
+        live: true,
+        group: "Input",
+        applies_on_android: false,
+        android_limit: Some("the Tty settings overlay on desktop"),
+        help: n!("how long to wait between replayed inputs while CTRL-Z rewinds (default: 20 ms); EMUERA_CTRL_Z_REPLAY_MS locks this to any number of milliseconds"),
+        default: Some("20"),
     },
 ];
 
@@ -280,6 +316,7 @@ pub const ENV_VARS: &[(&str, &str)] = &[
     ("EMUERA_CLOCK", n!("milliseconds since 1970 (UTC) the game's clock starts from, moving 1 ms per reading (reproducible runs)")),
     ("EMUERA_CODE_MB", n!("MB compiled functions may take (default: 1/16 of the memory); the least recently called are dropped")),
     ("EMUERA_COLORS", n!("truecolor, 256 or 16: the colour depth, when detection guesses wrong")),
+    ("EMUERA_CTRL_Z_REPLAY_MS", n!("any number of ms: delay between replayed inputs while CTRL-Z rewinds; locks the Delay between inputs (on undo) setting")),
     ("EMUERA_DEBUG_FRAMES", n!("any value: print each frame drawn (size and picture keys) to stderr (debugging)")),
     (
         "EMUERA_DISABLE_INFINITE_LOOP_DETECTION",
@@ -466,7 +503,7 @@ impl Settings {
         let item = ITEMS.iter().find(|i| i.key == key);
         match (self.values.get(key), item) {
             (Some(v), Some(i)) if i.choices.contains(&v.as_str()) => i.choices.iter().find(|c| **c == v.as_str()).copied().unwrap_or(""),
-            (_, Some(i)) => i.choices[0],
+            (_, Some(i)) => i.default.unwrap_or(i.choices[0]),
             (Some(v), None) => v.as_str(),
             (None, None) => "",
         }
@@ -507,7 +544,7 @@ impl Settings {
     /// Input history and Ctrl-Z behavior only show while CTRL-Z undo is on.
     pub fn shown(&self, it: &Item, ctrl_z_enabled: bool) -> bool {
         let base = !(matches!(it.key, "translate" | "translate_from" | "translate_what") && self.get("translator") == "off");
-        base && !(matches!(it.key, "input_history" | "ctrl_z_behavior") && !ctrl_z_enabled)
+        base && !(matches!(it.key, "input_history" | "ctrl_z_behavior" | "ctrl_z_replay_delay") && !ctrl_z_enabled)
     }
 
     /// Remember `game` as the last one played, adding it to the library.

@@ -152,7 +152,7 @@ class MainActivity : Activity() {
 
         	Check out the project at https://github.com/astartes-gaming/emuera-tty for updates.
 
-        	Currently in rapid development; the ERB interpreter/engine is fine, but some features from emuera-tty itself aren't fully exposed through the app yet.
+        	Currently in rapid development.
         	""".trimIndent()
         	textSize = 12f
         	movementMethod = LinkMovementMethod.getInstance()
@@ -167,7 +167,7 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply {
-                text = "the engine's own settings, shared with the desktop program"
+                text = "the engine's own settings, shared with the desktop program; per-game settings are seperate (emuera.config), import them to configure"
                 textSize = 12f
                 setTextColor(0xFF999999.toInt())
                 setPadding(8, 0, 0, 0)

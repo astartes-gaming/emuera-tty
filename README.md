@@ -8,7 +8,7 @@
 >   Where behaviour was copied, it was by reading
 >   [EvilMask's emuera.em](https://gitlab.com/EvilMask/emuera.em) source for
 >   reference; no code from it is included.
-> - No game files are included. You need your own copy of the game.
+> - No game files are included. You need your own copy of the game you want to play.
 > - MIT licensed (see [LICENSE](LICENSE)).
 
 A from-scratch reimplementation of the **Emuera** ERB engine in Rust that

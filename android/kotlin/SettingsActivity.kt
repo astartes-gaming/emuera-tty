@@ -45,7 +45,9 @@ class SettingsActivity : Activity() {
             })
             addView(TextView(this@SettingsActivity).apply {
                 text = "The engine's own settings, shared with the desktop program. " +
-                    "Items that do not apply on Android are shown but cannot be changed."
+                    "Items that do not apply on Android are shown but cannot be changed.\n" +
+                    "Some settings have less options available compared to the desktop program, " +
+                    "since most of them don't (or can't) apply here."
                 textSize = 12f
                 setTextColor(0xFF999999.toInt())
                 setPadding(0, 0, 0, pad)
@@ -75,7 +77,7 @@ class SettingsActivity : Activity() {
             list.addView(TextView(this@SettingsActivity).apply {
                 text = group
                 setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-                textSize = 14f
+                textSize = 18f
                 setTextColor(0xFFBBBBBB.toInt())
                 setPadding(0, (16 * dp).toInt(), 0, (6 * dp).toInt())
             })

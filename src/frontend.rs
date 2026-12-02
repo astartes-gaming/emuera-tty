@@ -284,6 +284,10 @@ pub trait Frontend {
     /// `input` with the latest recorded inputs, plus an optional value to
     /// pre-fill in the input box when reverting to an earlier input point.
     fn set_ctrl_z_inputs(&mut self, _inputs: &[InputEntry], _prefill: Option<&str>) {}
+    /// During a CTRL-Z rewind: how many inputs remain to be replayed and the
+    /// delay (ms) between them. Called on every replayed input so frontends
+    /// that draw a top bar can show progress. Default: no-op.
+    fn ctrl_z_replay(&mut self, _remaining: usize, _delay_ms: u64) {}
     /// Show a Yes/No confirmation dialog (for infinite loop warning, etc.).
     /// Returns true for Yes, false for No. Default: false (safe default).
     fn confirm(&mut self, _con: &mut Console, _res: &mut Resources, _msg: &str) -> bool {
