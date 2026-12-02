@@ -2,16 +2,16 @@
    on macOS (CI) and the Pi build runs under emulation, but nobody has
    played on them yet. Windows and Android have had some testing and need
    more feedback.
-2. A good way to play on Android phones, through Termux: players keep
-   asking for an up-to-date eraBASIC player there, and saves would move
-   between phone and PC. Nothing is known to be missing, and it has had
-   some testing on Termux, but it needs more feedback. What needs checking: a phone's narrow screen
-   (games are laid out for a wide window), taps arriving as clicks for
-   buttons and picture menus, function keys and Ctrl keys from Termux's extra-keys
-   row, Japanese text widths in Termux's font, whether its terminal draws
-   sixel pictures, and games kept in shared storage (`/sdcard`). A
-   separate Android app would come later, if at all: the engine never
-   talks to the terminal directly, so another frontend could be added.
+2. A good way to play on Android phones, through the native Android app
+   (package io.github.astartes_gaming.emuera): a Kotlin UI over the same
+   engine library through a JNI frontend — import a game (ZIP/TAR or folder),
+   play it, per-game and global settings screens, a save manager, sound,
+   alternate/adaptive app icons, and CI builds the APK via android/build.sh.
+   Saves move between phone and PC. What needs more testing is real-device
+   feedback on the app: narrow screens (games are laid out for a wide window),
+   taps arriving as clicks for buttons and picture menus, Japanese text
+   widths, and games kept in shared storage (`/sdcard`). Termux still works
+   too, but the app is the recommended way to play on Android.
 3. Dialog translation and sound with real translators and players on
    other systems: tested here with stand-ins and mpv only.
 4. Speed of script-heavy games: pops-tw takes about 13 seconds of CPU
