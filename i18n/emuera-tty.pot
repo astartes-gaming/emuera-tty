@@ -2008,6 +2008,10 @@ msgid "Restart the game without debug mode? Unsaved progress is lost."
 msgstr ""
 
 #: src/tty.rs
+msgid "[WAIT]"
+msgstr ""
+
+#: src/tty.rs
 msgid "Go back to this input point?"
 msgstr ""
 
@@ -2037,6 +2041,10 @@ msgstr ""
 
 #: src/tty.rs
 msgid "Manage saves…  (copy, export, back up, restore)"
+msgstr ""
+
+#: src/tty.rs
+msgid "Input history…  (go back to an earlier input point)"
 msgstr ""
 
 #: src/tty.rs
