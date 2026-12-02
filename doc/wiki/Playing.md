@@ -61,8 +61,8 @@ Emuera games are menus of numbered choices like `[100] Wake Up`.
   as `value -> label`, a typed input as its text, and a WAIT as `[WAIT]`
   followed by the last printed line. Reverting pre-fills the input bar so
   you can edit it before sending. *Ctrl-Z behavior* picks what happens: `undo`
-  (back up saves, revert slots, delete new saves), `undo-keepsave` (back up
-  saves, revert slots, keep new saves), `prompt` (ask
+  (back up saves, revert slots, delete new saves), `undo-backupsave` (back up
+  saves first, then revert slots and delete new saves), `prompt` (ask
   first), or `none` (CTRL-Z does nothing).
 - **The bottom row** shows, on the right, the number the button under the
   mouse sends (`→ 105`, also for buttons that don't show it, like map
@@ -108,8 +108,8 @@ The *Ctrl-Z behavior* setting picks what happens:
 - `undo`: revert every save slot that existed at the last load back to its
   load-time bytes, and delete save files created since — so saves made during
   this generation don't leak into the replay.
-- `undo-keepsave`: back up current saves, revert every save slot that existed
-  at the last load, but keep newly created save files (don't delete them).
+- `undo-backupsave`: back up current saves, revert every save slot that existed
+  at the last load, and delete newly created save files.
 - `prompt`: ask whether to back up current saves before reverting.
 - `none`: CTRL-Z does nothing.
 

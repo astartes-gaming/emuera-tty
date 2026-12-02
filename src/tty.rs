@@ -3463,7 +3463,7 @@ impl Tty {
                 let behavior = settings.get("ctrl_z_behavior");
                 match behavior {
                     "none" => None,
-                    "undo-keepsave" => Some(InputResult::CtrlZRevert { inputs_to_drop: 1, backup_saves: true, keep_saves: true }),
+                    "undo-backupsave" => Some(InputResult::CtrlZRevert { inputs_to_drop: 1, backup_saves: true, keep_saves: false }),
                     "prompt" => {
                         let images = self.no_images;
                         let mut sel = 0usize;

@@ -262,12 +262,12 @@ pub const ITEMS: &[Item] = &[
     Item {
         key: "ctrl_z_behavior",
         label: n!("Ctrl-Z behavior"),
-        choices: &["undo", "undo-keepsave", "prompt", "none"],
+        choices: &["undo", "undo-backupsave", "prompt", "none"],
         live: true,
         group: "Input",
         applies_on_android: false,
         android_limit: Some("the Tty settings overlay on desktop"),
-        help: n!("undo: go back one input, reverting saves; undo-keepsave: go back but keep this generation's saves; prompt: confirm before going back; none: Ctrl-Z does nothing"),
+        help: n!("undo: go back one input, reverting saves; undo-backupsave: back up saves first, then go back one input reverting saves; prompt: confirm before going back; none: Ctrl-Z does nothing"),
     },
 ];
 

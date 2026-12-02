@@ -1431,7 +1431,7 @@ msgid "Ctrl-Z behavior"
 msgstr ""
 
 #: src/settings.rs
-msgid "undo: go back one input, reverting saves; undo-keepsave: go back but keep this generation's saves; prompt: confirm before going back; none: Ctrl-Z does nothing"
+msgid "undo: go back one input, reverting saves; undo-backupsave: back up saves first, then go back one input reverting saves; prompt: confirm before going back; none: Ctrl-Z does nothing"
 msgstr ""
 
 #: src/settings.rs
