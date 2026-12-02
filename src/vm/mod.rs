@@ -28,6 +28,7 @@
 //! gives the VM thread.
 
 pub mod builtins;
+pub mod ctrlz;
 pub mod datatable;
 pub mod debugger;
 pub mod debugwin;
@@ -458,6 +459,8 @@ pub struct Vm {
     big_dropped: HashSet<usize>,
     /// SFMT (MT19937) random number generator state
     rng: Sfmt,
+    /// Ctrl-Z undo state (Emuera-EM's `Runtime/Utils/CtrlZ.cs`).
+    ctrl_z: crate::vm::ctrlz::CtrlZ,
     /// Warnings already printed (each is shown once).
     warned: HashSet<String>,
     pub game_dir: PathBuf,
@@ -565,6 +568,8 @@ impl Vm {
         let debug_enabled = std::env::var("EMUERA_VM_DEBUG").is_ok();
         debugger::set_debug_enabled(debug_enabled);
 
+        let rng = Sfmt::new(seed);
+        let initial_rng = rng.get_state();
         let mut vm = Vm {
             prog,
             csv,
@@ -610,6 +615,7 @@ impl Vm {
             code_budget: crate::sys::memory_budget("EMUERA_CODE_MB", 16),
             big_dropped: HashSet::default(),
             rng: Sfmt::new(seed),
+            ctrl_z: crate::vm::ctrlz::CtrlZ::new(cfg.bool("Ctrl-Zで元に戻す機能を有効にする"), initial_rng),
             warned: HashSet::default(),
             chara_no_target: cfg.bool("キャラクタ変数の引数を補完しない"),
             hide_game_fonts: false,
@@ -661,6 +667,17 @@ impl Vm {
                 self.reload_config();
                 Ok(())
             }
+            crate::frontend::Hotkey::Undo => {
+                if self.ctrl_z.begin_rewind() {
+                    // restore the RNG to what it was at game start, then
+                    // rewind to the title and replay every input except the
+                    // last one (the one being undone)
+                    self.rng.set_state(&self.ctrl_z.initial_rng_state);
+                    Err(Ctrl::Begin("TITLE".into()))
+                } else {
+                    Ok(())
+                }
+            }
         }
     }
 
@@ -671,6 +688,7 @@ impl Vm {
         self.cfg = std::sync::Arc::new(cfg);
         self.chara_no_target = self.cfg.bool("キャラクタ変数の引数を補完しない");
         self.compat_rand = self.cfg.bool("擬似変数RANDの仕様をeramakerに合わせる");
+        self.ctrl_z.enabled = self.cfg.bool("Ctrl-Zで元に戻す機能を有効にする");
         crate::emuconfig::load(&apply, &mut self.con, &mut self.text_exts, &mut self.save_opts);
     }
 
@@ -3070,6 +3088,14 @@ impl Vm {
     }
 
     fn raw_input_in(&mut self, req: &InputReq) -> VmResult<Option<String>> {
+        // During a ctrl-z rewind, feed replayed inputs instead of prompting.
+        // next_replay clears the replaying flag when the queue is exhausted,
+        // so normal prompting resumes then.
+        if self.ctrl_z.replaying {
+            if let Some(s) = self.ctrl_z.next_replay() {
+                return Ok(Some(s));
+            }
+        }
         // SKIPDISP skips the WAIT family along with the prints (Emuera's
         // IS_PRINT flag), and a script INPUT under it is an error
         if self.con.skip_disp {
@@ -3157,11 +3183,13 @@ impl Vm {
         match r {
             InputResult::Line(s) | InputResult::Text(s) => {
                 self.last_input = s.clone();
+                self.ctrl_z.record(&s);
                 Ok(Some(s))
             }
             InputResult::Skip(s) => {
                 self.mes_skip = true;
                 self.last_input = s.clone();
+                self.ctrl_z.record(&s);
                 Ok(Some(s))
             }
             InputResult::Timeout => Ok(None),

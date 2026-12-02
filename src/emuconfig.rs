@@ -35,6 +35,7 @@ pub fn load(cfg: &Values, con: &mut Console, text_exts: &mut Vec<String>, saves:
                 "ウィンドウ幅" => window_px = v.parse().ok().or(window_px),
                 "無限ループ警告までのミリ秒数" => con.infinite_loop_alert_time = v.parse().unwrap_or(5000),
                 "無限ループ警告を無効にする" => con.disable_infinite_loop_detection = yes(v),
+                "Ctrl-Zで元に戻す機能を有効にする" => con.ctrl_z_enabled = yes(v),
                 "PRINTCを並べる数" => con.printc_per_line = v.parse().unwrap_or(con.printc_per_line),
                 "フォント名" => {
                     con.default_font = v.to_string();

@@ -163,6 +163,9 @@ pub enum Hotkey {
     Reload,
     /// the game's settings (emuera.config) were changed: read them again
     Config,
+    /// Ctrl-Z: undo the last input (rewind to the last save and repeat every
+    /// input except the last one), when the game's config enables it
+    Undo,
 }
 
 pub trait Frontend {

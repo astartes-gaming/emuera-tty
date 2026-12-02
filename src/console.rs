@@ -355,6 +355,8 @@ pub struct Console {
     /// "無限ループ警告を無効にする" / "Disable infinite loop detection".
     /// When true, the infinite loop warning is completely disabled regardless of the timeout value.
     pub disable_infinite_loop_detection: bool,
+    /// "Ctrl-Zで元に戻す機能を有効にする" / "Enable undo with ctrl-z".
+    pub ctrl_z_enabled: bool,
     /// lowest line count since the frontend last looked (tail removals)
     pub low_water: usize,
     /// lines dropped from the front so far (history limit)
@@ -428,6 +430,7 @@ impl Console {
             div_room: (0, 0),
             infinite_loop_alert_time: 5000,
             disable_infinite_loop_detection: false,
+            ctrl_z_enabled: false,
             low_water: usize::MAX,
             dropped_front: 0,
             island: std::collections::BTreeMap::new(),

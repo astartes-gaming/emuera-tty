@@ -518,7 +518,8 @@ impl Vm {
         let path = self.save_path(n);
         // Emuera.NET's SQL databases go beside the save (vm/sql.rs)
         super::sql::on_save(&self.save_dir(), &path).map_err(|e| Ctrl::Error(e, false))?;
-        self.write_file(&path, w.finish(self.save_opts.zip))
+        self.write_file(&path, w.finish(self.save_opts.zip))?;
+        Ok(())
     }
 
     /// SAVEGLOBAL.

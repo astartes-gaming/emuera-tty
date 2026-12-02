@@ -632,6 +632,9 @@ enum Key {
     Title,
     Restart,
     Reload,
+    /// Ctrl-Z: undo the last input (ctrl-z rewind), when the game's config
+    /// enables it
+    Undo,
     /// Ctrl-D: the debug panel (debug mode)
     Debug,
     /// Tab: continue and skip messages until a choice (as a right click)
@@ -2177,6 +2180,7 @@ impl Tty {
             0x12 => (Key::Restart, 1),
             0x05 => (Key::Reload, 1),
             0x04 => (Key::Debug, 1),
+            0x1a => (Key::Undo, 1),
             0x09 => (Key::Skip, 1),
             // Ctrl-U: clear the line being typed
             0x15 => (Key::Char('\u{15}'), 1),
@@ -3437,6 +3441,8 @@ impl Tty {
                 Some(InputResult::Hotkey(crate::frontend::Hotkey::Title))
             }
             Key::Restart => self.restart(con, res, req, false),
+            // Ctrl-Z: no confirmation, the rewind itself is the undo
+            Key::Undo => Some(InputResult::Hotkey(crate::frontend::Hotkey::Undo)),
             _ => Some(InputResult::Hotkey(crate::frontend::Hotkey::Reload)),
         }
     }
@@ -5208,7 +5214,7 @@ impl Frontend for Tty {
                     self.force_frame = true;
                     redraw = true;
                 }
-                Key::Title | Key::Restart | Key::Reload => {
+                Key::Title | Key::Restart | Key::Reload | Key::Undo => {
                     if let Some(r) = self.anchor_hotkey(con, res, req, &k) {
                         return r;
                     }
@@ -5378,6 +5384,7 @@ impl Frontend for Tty {
                             | Key::Title
                             | Key::Restart
                             | Key::Reload
+                            | Key::Undo
                             | Key::Debug
                             | Key::Settings
                             | Key::F(..)
@@ -5573,7 +5580,7 @@ impl Frontend for Tty {
             let key = |code: i64| RawInput::Key { code, data: code };
             match k {
                 Key::CtrlC => return RawInput::Quit,
-                Key::Title | Key::Restart | Key::Reload => {
+                Key::Title | Key::Restart | Key::Reload | Key::Undo => {
                     let req = InputReq { kind: InputKind::Wait, one: false, timeout_ms: None, stop_skip: false };
                     let r = self.anchor_hotkey(con, res, &req, &k);
                     self.force_frame = true;
