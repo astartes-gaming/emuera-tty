@@ -249,6 +249,26 @@ pub const ITEMS: &[Item] = &[
         android_limit: None,
         help: n!("which Emuera-EE version to emulate (EEv56: baseline; EEv56-anontw: EEv56 plus AnonTW fixes from Shakes4cc; EEv57: official EEv57)"),
     },
+    Item {
+        key: "input_history",
+        label: n!("Input history"),
+        choices: &[""],
+        live: false,
+        group: "Input",
+        applies_on_android: false,
+        android_limit: Some("the Tty settings overlay on desktop"),
+        help: n!("the inputs made since the game started (CTRL-Z undo must be on); pick one to go back to that input point"),
+    },
+    Item {
+        key: "ctrl_z_behavior",
+        label: n!("Ctrl-Z behavior"),
+        choices: &["undo", "undo-keepsave", "prompt", "none"],
+        live: true,
+        group: "Input",
+        applies_on_android: false,
+        android_limit: Some("the Tty settings overlay on desktop"),
+        help: n!("undo: go back one input, reverting saves; undo-keepsave: go back but keep this generation's saves; prompt: confirm before going back; none: Ctrl-Z does nothing"),
+    },
 ];
 
 /// Every `EMUERA_*` environment variable emuera-tty reads, with what it
@@ -483,9 +503,11 @@ impl Settings {
         self.get(key)
     }
 
-    /// Is `it` offered? The language settings go while the Translator is off.
-    pub fn shown(&self, it: &Item) -> bool {
-        !(matches!(it.key, "translate" | "translate_from" | "translate_what") && self.get("translator") == "off")
+    /// Is `it` offered? The language settings go while the Translator is off;
+    /// Input history and Ctrl-Z behavior only show while CTRL-Z undo is on.
+    pub fn shown(&self, it: &Item, ctrl_z_enabled: bool) -> bool {
+        let base = !(matches!(it.key, "translate" | "translate_from" | "translate_what") && self.get("translator") == "off");
+        base && !(matches!(it.key, "input_history" | "ctrl_z_behavior") && !ctrl_z_enabled)
     }
 
     /// Remember `game` as the last one played, adding it to the library.

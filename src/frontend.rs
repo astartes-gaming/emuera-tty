@@ -81,7 +81,7 @@ pub fn raw_from_input(r: InputResult) -> RawInput {
         InputResult::Quit => RawInput::Quit,
         InputResult::Hotkey(h) => RawInput::Hotkey(h),
         // (only the TUI has a debug panel, and it handles its own)
-        InputResult::Timeout | InputResult::Debug(_) => RawInput::Timeout,
+        InputResult::Timeout | InputResult::Debug(_) | InputResult::CtrlZRevert { .. } => RawInput::Timeout,
         InputResult::Text(t) | InputResult::Line(t) | InputResult::Skip(t) => {
             if let Some(click) = typed_click(&t) {
                 return click;
@@ -138,6 +138,15 @@ pub enum InputResult {
     /// the debug panel asks the VM for something; it asks for the input
     /// again afterwards
     Debug(DebugAction),
+    /// the settings overlay asks to revert to an earlier input point:
+    /// drop `inputs_to_drop` inputs from the ctrl-z history; if
+    /// `backup_saves`, copy current saves to undo-keep/ first; if
+    /// `keep_saves`, don't revert the save slots of this generation.
+    CtrlZRevert {
+        inputs_to_drop: usize,
+        backup_saves: bool,
+        keep_saves: bool,
+    },
 }
 
 /// What the debug panel asks of the VM.
@@ -258,6 +267,10 @@ pub trait Frontend {
     fn set_cols(&mut self, _cols: usize) {}
     /// The game folder and where its saves are (for the save manager).
     fn set_game(&mut self, _game: &std::path::Path, _save_dir: &std::path::Path) {}
+    /// The VM's current ctrl-z input history, so frontends that show it
+    /// (the Tty settings overlay) can display it. Called before each
+    /// `input` with the latest recorded inputs.
+    fn set_ctrl_z_inputs(&mut self, _inputs: &[String]) {}
     /// Show a Yes/No confirmation dialog (for infinite loop warning, etc.).
     /// Returns true for Yes, false for No. Default: false (safe default).
     fn confirm(&mut self, _con: &mut Console, _res: &mut Resources, _msg: &str) -> bool {

@@ -730,7 +730,7 @@ impl Picker {
                 return;
             }
             Mode::Settings => {
-                for (i, it) in crate::settings::ITEMS.iter().enumerate().filter(|(_, it)| self.st.shown(it)) {
+                for (i, it) in crate::settings::ITEMS.iter().enumerate().filter(|(_, it)| self.st.shown(it, false)) {
                     let v = self.st.shown_value(it.key);
                     let restart = if it.live { String::new() } else { format!("  {}", t!("(next start)")) };
                     let label = format!("{} ‹ {} ›{}", crate::i18n::pad(&crate::i18n::tr(it.label), 18), v, restart);

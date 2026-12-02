@@ -1418,6 +1418,22 @@ msgstr ""
 msgid "which Emuera-EE version to emulate (EEv56: baseline; EEv56-anontw: EEv56 plus AnonTW fixes from Shakes4cc; EEv57: official EEv57)"
 msgstr ""
 
+#: src/settings.rs src/tty.rs
+msgid "Input history"
+msgstr ""
+
+#: src/settings.rs
+msgid "the inputs made since the game started (CTRL-Z undo must be on); pick one to go back to that input point"
+msgstr ""
+
+#: src/settings.rs
+msgid "Ctrl-Z behavior"
+msgstr ""
+
+#: src/settings.rs
+msgid "undo: go back one input, reverting saves; undo-keepsave: go back but keep this generation's saves; prompt: confirm before going back; none: Ctrl-Z does nothing"
+msgstr ""
+
 #: src/settings.rs
 msgid "wide, narrow, single or osc66: how box drawing and symbols get Emuera's two columns"
 msgstr ""
@@ -1884,7 +1900,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: src/tty/saves.rs
+#: src/tty/saves.rs src/tty.rs
 msgid "↑↓ choose  Enter pick  Esc back"
 msgstr ""
 
@@ -1968,6 +1984,18 @@ msgid "Back to the title screen? Unsaved progress is lost."
 msgstr ""
 
 #: src/tty.rs
+msgid "Undo the last input?"
+msgstr ""
+
+#: src/tty.rs
+msgid "Yes, and backup current saves"
+msgstr ""
+
+#: src/tty.rs
+msgid "Go back one input point; saves made since the last load are restored"
+msgstr ""
+
+#: src/tty.rs
 msgid "Restart the game? Unsaved progress is lost."
 msgstr ""
 
@@ -1977,6 +2005,14 @@ msgstr ""
 
 #: src/tty.rs
 msgid "Restart the game without debug mode? Unsaved progress is lost."
+msgstr ""
+
+#: src/tty.rs
+msgid "Go back to this input point?"
+msgstr ""
+
+#: src/tty.rs
+msgid "Reverting this many inputs:"
 msgstr ""
 
 #: src/tty.rs

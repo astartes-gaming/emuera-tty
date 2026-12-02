@@ -668,55 +668,117 @@ impl Vm {
                 self.reload_config();
                 Ok(())
             }
-            crate::frontend::Hotkey::Undo => {
-                let base = self.ctrl_z.generation_base();
-                let in_generation = self.ctrl_z.current_load_point().is_some_and(|_| self.ctrl_z.inputs.len() > base);
-                if self.ctrl_z.begin_rewind() {
-                    if in_generation {
-                        // Generation ≥ 1: revert every save slot that existed
-                        // at the last load, delete newly created save files,
-                        // restore RNG, load that slot, and go to __LOADED.
-                        let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
-                        let slot = lp.slot;
-                        let rng = lp.rng;
-                        let slot_states: Vec<(i64, Vec<u8>)> = lp.slot_states.clone();
-                        let existing_paths: Vec<PathBuf> = lp.existing_paths.clone();
-                        self.rng.set_state(&rng);
-                        // Revert all save slots that existed at load time.
-                        for (s, bytes) in &slot_states {
-                            let path = self.save_path(*s);
-                            if let Err(e) = fs::write(&path, bytes) {
-                                self.warn(&format!("ctrl-z: reverting save {}: {}", s, e));
-                            }
-                        }
-                        // Delete any save files created during this generation.
-                        if let Ok(entries) = fs::read_dir(self.save_dir()) {
-                            for entry in entries.flatten() {
-                                let path = entry.path();
-                                if path.is_file()
-                                    && path.extension().is_some_and(|e| e == "sav")
-                                    && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("save"))
-                                    && !existing_paths.contains(&path)
-                                {
-                                    let _ = fs::remove_file(&path);
-                                }
-                            }
-                        }
-                        // Only replay inputs from this generation (after the
-                        // load), not pre-load inputs.
-                        self.ctrl_z.replay = self.ctrl_z.inputs[base..].iter().cloned().collect();
-                        self.load_slot(slot)?;
-                        Err(Ctrl::Begin("__LOADED".into()))
-                    } else {
-                        // Generation 0: restore initial RNG and go to title.
-                        self.rng.set_state(&self.ctrl_z.initial_rng_state);
-                        Err(Ctrl::Begin("TITLE".into()))
-                    }
-                } else {
-                    Ok(())
+            crate::frontend::Hotkey::Undo => self.ctrl_z_revert(1, false, false),
+        }
+    }
+
+    /// Revert to an earlier input point: drop `inputs_to_drop` inputs from
+    /// the ctrl-z history, optionally back up current saves first, restore
+    /// save slots and RNG state (unless `keep_saves`), then replay the
+    /// remaining inputs. The shared implementation behind Ctrl-Z and the
+    /// input-history reverter.
+    pub fn ctrl_z_revert(&mut self, inputs_to_drop: usize, backup_saves: bool, keep_saves: bool) -> VmResult<()> {
+        if !self.ctrl_z.enabled {
+            return Ok(());
+        }
+        let base = self.ctrl_z.generation_base();
+        let in_generation = self.ctrl_z.current_load_point().is_some_and(|_| self.ctrl_z.inputs.len() > base);
+        let n = self.ctrl_z.rewind_n(inputs_to_drop);
+        if n == 0 {
+            return Ok(());
+        }
+        if backup_saves && in_generation {
+            self.backup_current_saves()?;
+        }
+        if in_generation && !keep_saves {
+            // Generation ≥ 1: revert every save slot that existed at the
+            // last load, delete newly created save files, restore RNG,
+            // load that slot, and go to __LOADED.
+            let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
+            let slot = lp.slot;
+            let rng = lp.rng;
+            let slot_states: Vec<(i64, Vec<u8>)> = lp.slot_states.clone();
+            let existing_paths: Vec<PathBuf> = lp.existing_paths.clone();
+            self.rng.set_state(&rng);
+            // Revert all save slots that existed at load time.
+            for (s, bytes) in &slot_states {
+                let path = self.save_path(*s);
+                if let Err(e) = fs::write(&path, bytes) {
+                    self.warn(&format!("ctrl-z: reverting save {}: {}", s, e));
                 }
             }
+            // Delete any save files created during this generation.
+            if let Ok(entries) = fs::read_dir(self.save_dir()) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.is_file()
+                        && path.extension().is_some_and(|e| e == "sav")
+                        && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("save"))
+                        && !existing_paths.contains(&path)
+                    {
+                        let _ = fs::remove_file(&path);
+                    }
+                }
+            }
+            // Only replay inputs from this generation (after the load),
+            // not pre-load inputs.
+            self.ctrl_z.replay = self.ctrl_z.inputs[base..].iter().cloned().collect();
+            self.load_slot(slot)?;
+            Err(Ctrl::Begin("__LOADED".into()))
+        } else if in_generation {
+            // keep_saves: replay this generation's inputs but leave the
+            // save files as they are; still need to go back to before the
+            // dropped inputs, so replay from base.
+            self.ctrl_z.replay = self.ctrl_z.inputs[base..].iter().cloned().collect();
+            let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
+            self.rng.set_state(&lp.rng);
+            self.load_slot(lp.slot)?;
+            Err(Ctrl::Begin("__LOADED".into()))
+        } else {
+            // Generation 0: restore initial RNG and go to title.
+            self.rng.set_state(&self.ctrl_z.initial_rng_state);
+            Err(Ctrl::Begin("TITLE".into()))
         }
+    }
+
+    /// Back up the current save files into
+    /// `<game root>/undo-keep/retain-YYMMDD-HHMMSS/` before they get
+    /// reverted. Returns Ok(()) even if nothing could be backed up.
+    fn backup_current_saves(&mut self) -> VmResult<()> {
+        let save_dir = self.save_dir();
+        let sav_files: Vec<PathBuf> = match fs::read_dir(&save_dir) {
+            Ok(entries) => entries
+                .flatten()
+                .filter(|e| {
+                    e.path().is_file()
+                        && e.path().extension().is_some_and(|e| e == "sav")
+                        && e.path().file_name().is_some_and(|n| n.to_string_lossy().starts_with("save"))
+                })
+                .map(|e| e.path())
+                .collect(),
+            Err(_) => return Ok(()),
+        };
+        if sav_files.is_empty() {
+            return Ok(());
+        }
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs().to_string()).unwrap_or_else(|_| "0".to_string());
+        let retain_dir = self.game_dir.join(format!("undo-keep/retain-{}", stamp));
+        fs::create_dir_all(&retain_dir).map_err(|e| Ctrl::Error(format!("{}: {}", retain_dir.display(), e), false))?;
+        for src in &sav_files {
+            let name = src.file_name().unwrap();
+            let dst = retain_dir.join(name);
+            if let Err(e) = fs::copy(src, &dst) {
+                self.warn(&format!("ctrl-z: backing up {}: {}", name.to_string_lossy(), e));
+            }
+        }
+        Ok(())
+    }
+
+    /// The recorded ctrl-z inputs, oldest first. Exposed so the Tty
+    /// settings overlay can show the history list.
+    #[allow(dead_code)]
+    pub fn ctrl_z_inputs(&self) -> &[String] {
+        &self.ctrl_z.inputs
     }
 
     /// Read the game's settings again (changed on the settings page).
@@ -3199,7 +3261,12 @@ impl Vm {
                 self.flush();
                 self.macro_piece(p, req)
             }
-            None => self.fe.input(&mut self.con, &mut self.res, req),
+            None => {
+                // expose the recorded inputs so the Tty settings overlay can show
+                // the history list
+                self.fe.set_ctrl_z_inputs(&self.ctrl_z.inputs);
+                self.fe.input(&mut self.con, &mut self.res, req)
+            }
         };
         // Reset infinite loop timer on any input (including timeout/quit)
         self.loop_check_time = std::time::Instant::now();
@@ -3238,6 +3305,10 @@ impl Vm {
             }
             InputResult::Debug(a) => {
                 self.debug_action(a);
+                self.raw_input(req)
+            }
+            InputResult::CtrlZRevert { inputs_to_drop, backup_saves, keep_saves } => {
+                self.ctrl_z_revert(inputs_to_drop, backup_saves, keep_saves)?;
                 self.raw_input(req)
             }
         }

@@ -89,27 +89,30 @@ impl CtrlZ {
     /// Prepare a rewind: the last input (the one being undone) is removed
     /// from `inputs`, and a replayable copy of the rest is made. Returns
     /// whether there is anything to rewind to.
+    #[allow(dead_code)]
     pub fn begin_rewind(&mut self) -> bool {
+        self.rewind_n(1) > 0
+    }
+
+    /// Rewind by `n` inputs: pop the last `n` from `inputs` and replay the rest.
+    /// Returns how many were actually reverted (may be less than `n` if there
+    /// aren't enough inputs recorded).
+    pub fn rewind_n(&mut self, n: usize) -> usize {
         if !self.enabled {
-            return false;
+            return 0;
         }
-        if self.rewind_in_progress {
-            // repeated undo during a rewind: go back one input further
-            if self.inputs.is_empty() {
-                return false;
-            }
+        let mut popped = 0;
+        while popped < n && !self.inputs.is_empty() {
             self.inputs.pop();
-        } else {
-            if self.inputs.is_empty() {
-                return false;
-            }
-            // the last input is the one being undone
-            self.inputs.pop();
-            self.rewind_in_progress = true;
+            popped += 1;
         }
+        if popped == 0 {
+            return 0;
+        }
+        self.rewind_in_progress = true;
         self.replay = self.inputs.iter().cloned().collect();
         self.replaying = true;
-        true
+        popped
     }
 
     /// Hand out the next replayed input, or `None` when the replay is

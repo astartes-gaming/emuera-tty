@@ -922,6 +922,12 @@ enum OverlayExit {
     /// restart with `--debug` turned on (or off, if it was on)
     RestartDebug,
     Reload,
+    /// revert to an earlier ctrl-z input point, from Input history
+    CtrlZRevert {
+        inputs_to_drop: usize,
+        backup_saves: bool,
+        keep_saves: bool,
+    },
     SwitchGame,
     Quit,
 }
@@ -1049,6 +1055,9 @@ pub struct Tty {
     blink_at: Instant,
     /// what applying a setting has to say (shown on the settings page)
     setting_note: String,
+    /// the VM's recorded ctrl-z inputs, refreshed before each input request:
+    /// the settings overlay shows them in the history list.
+    ctrl_z_inputs: Vec<String>,
     /// live translation of character dialog (see `mt`): the translator, and
     /// into / from which language, and what (dialog, all)
     mt: Option<crate::mt::Mt>,
@@ -1451,6 +1460,7 @@ impl Tty {
             ptr_on: true,
             blink_at: Instant::now() + Duration::from_millis(530),
             setting_note: String::new(),
+            ctrl_z_inputs: Vec::new(),
             mt: None,
             tr_to: String::new(),
             tr_from: "auto".into(),
@@ -3431,6 +3441,7 @@ impl Tty {
     /// Emuera-Anchor's hotkeys (asking first, as Emuera does, for the two
     /// that lose the game's progress). None: cancelled.
     fn anchor_hotkey(&mut self, con: &mut Console, res: &mut Resources, req: &InputReq, k: &Key) -> Option<InputResult> {
+        use crate::tty::saves::Pick;
         match k {
             Key::Title => {
                 if !self.confirm(con, res, req, &t!("Back to the title screen? Unsaved progress is lost.")) {
@@ -3441,8 +3452,36 @@ impl Tty {
                 Some(InputResult::Hotkey(crate::frontend::Hotkey::Title))
             }
             Key::Restart => self.restart(con, res, req, false),
-            // Ctrl-Z: no confirmation, the rewind itself is the undo
-            Key::Undo => Some(InputResult::Hotkey(crate::frontend::Hotkey::Undo)),
+            // Ctrl-Z: honour the Ctrl-Z behavior setting
+            Key::Undo => {
+                let settings = crate::settings::Settings::load();
+                let behavior = settings.get("ctrl_z_behavior");
+                match behavior {
+                    "none" => None,
+                    "undo-keepsave" => Some(InputResult::CtrlZRevert { inputs_to_drop: 1, backup_saves: false, keep_saves: true }),
+                    "prompt" => {
+                        let images = self.no_images;
+                        let mut sel = 0usize;
+                        let pick = self.list_box(
+                            con,
+                            res,
+                            req,
+                            &t!("Undo the last input?"),
+                            &[t!("Yes, and backup current saves"), t!("Yes"), t!("No")],
+                            0,
+                            &mut sel,
+                            &t!("Go back one input point; saves made since the last load are restored"),
+                        );
+                        self.no_images = images;
+                        match pick {
+                            Pick::Row(0) => Some(InputResult::CtrlZRevert { inputs_to_drop: 1, backup_saves: true, keep_saves: false }),
+                            Pick::Row(1) => Some(InputResult::CtrlZRevert { inputs_to_drop: 1, backup_saves: false, keep_saves: false }),
+                            _ => None,
+                        }
+                    }
+                    _ => Some(InputResult::Hotkey(crate::frontend::Hotkey::Undo)),
+                }
+            }
             _ => Some(InputResult::Hotkey(crate::frontend::Hotkey::Reload)),
         }
     }
@@ -3686,6 +3725,9 @@ impl Tty {
             OverlayExit::RestartDebug => self.restart(con, res, req, true),
             OverlayExit::Reload => Some(InputResult::Hotkey(crate::frontend::Hotkey::Reload)),
             OverlayExit::Config => Some(InputResult::Hotkey(crate::frontend::Hotkey::Config)),
+            OverlayExit::CtrlZRevert { inputs_to_drop, backup_saves, keep_saves } => {
+                Some(InputResult::CtrlZRevert { inputs_to_drop, backup_saves, keep_saves })
+            }
             OverlayExit::Quit => Some(InputResult::Quit),
             OverlayExit::SwitchGame => {
                 // start over on the launcher (this game's unsaved
@@ -3695,6 +3737,59 @@ impl Tty {
                 eprintln!("emuera-tty: can't restart: {}", e);
                 Some(InputResult::Quit)
             }
+        }
+    }
+
+    /// Show the ctrl-z input-history list, then a confirmation prompt, and
+    /// return the overlay exit for reverting (or None if cancelled).
+    fn input_history_panel(&mut self, con: &mut Console, res: &mut Resources, req: &InputReq) -> Option<OverlayExit> {
+        use crate::tty::saves::Pick;
+        let inputs: Vec<String> = self.ctrl_z_inputs.clone();
+        if inputs.is_empty() {
+            return None;
+        }
+        let n = inputs.len();
+        let mut sel = 0usize;
+        let rows: Vec<String> = inputs
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, s)| {
+                let ago = n - 1 - i;
+                let display = if s.is_empty() { t!("[WAIT]") } else { s.clone() };
+                format!("{:3}  {}", ago, display)
+            })
+            .collect();
+        let help = t!("↑↓ choose  Enter pick  Esc back");
+        let pick = self.list_box(con, res, req, &t!("Input history"), &rows, 0, &mut sel, &help);
+        let k = match pick {
+            Pick::Quit => return None,
+            Pick::Back => return None,
+            Pick::Row(k) => k,
+        };
+        let inputs_to_drop = k;
+        if inputs_to_drop == 0 {
+            // the most recent input: nothing to undo
+            return None;
+        }
+        // confirmation: Yes+backup / Yes / No
+        let mut osel = 0usize;
+        let images = self.no_images;
+        let pick = self.list_box(
+            con,
+            res,
+            req,
+            &t!("Go back to this input point?"),
+            &[t!("Yes, and backup current saves"), t!("Yes"), t!("No")],
+            0,
+            &mut osel,
+            &format!("{} {}", t!("Reverting this many inputs:"), inputs_to_drop),
+        );
+        self.no_images = images;
+        match pick {
+            Pick::Row(0) => Some(OverlayExit::CtrlZRevert { inputs_to_drop, backup_saves: true, keep_saves: false }),
+            Pick::Row(1) => Some(OverlayExit::CtrlZRevert { inputs_to_drop, backup_saves: false, keep_saves: false }),
+            _ => None,
         }
     }
 
@@ -3712,9 +3807,12 @@ impl Tty {
         // an action row's id in the `match` below (the seed rows have none)
         const SEED_ROW: usize = usize::MAX;
         let exit = loop {
+            // CTRL-Z undo on in the game's config? Gates the two new rows.
+            let ctrl_z_enabled = self.game.as_ref().is_some_and(|(g, _)| crate::emuconfig::Values::read(g).bool("Ctrl-Zで元に戻す機能を有効にする"));
             // the settings shown (the translation ones hide while the
-            // Translator is off) and the rows after them: (text, action id)
-            let vis: Vec<usize> = ITEMS.iter().enumerate().filter(|(_, it)| st.shown(it)).map(|(i, _)| i).collect();
+            // Translator is off; input history and Ctrl-Z behavior need CTRL-Z)
+            let vis: Vec<usize> =
+                ITEMS.iter().enumerate().filter(|(_, it)| st.shown(it, ctrl_z_enabled) && it.key != "input_history").map(|(i, _)| i).collect();
             let current_seed = crate::vm::CURRENT_SEED.load(std::sync::atomic::Ordering::Relaxed) as i64;
             let initial_seed = crate::vm::INITIAL_SEED.load(std::sync::atomic::Ordering::Relaxed) as i64;
             // (in line with the settings' values)
@@ -3727,6 +3825,9 @@ impl Tty {
             }
             rows.push((t!("Game settings…  (Emuera's settings window: emuera.config)"), 1));
             rows.push((t!("Manage saves…  (copy, export, back up, restore)"), 2));
+            if ctrl_z_enabled {
+                rows.push((t!("Input history…  (go back to an earlier input point)"), 15));
+            }
             if !matches!(st.get("translator"), "off" | "file") {
                 rows.push((t!("Test the translator…  (translates a sample line)"), 3));
             }
@@ -3806,6 +3907,12 @@ impl Tty {
             }
             if sel < vis.len() {
                 let it = &ITEMS[vis[sel]];
+                if it.key == "input_history" {
+                    match self.input_history_panel(con, res, req) {
+                        Some(exit) => break exit,
+                        None => continue,
+                    }
+                }
                 let v = st.cycle(it.key, act).to_string();
                 st.save();
                 if it.live {
@@ -3956,6 +4063,10 @@ impl Tty {
                         };
                         note = note_;
                     }
+                    15 => match self.input_history_panel(con, res, req) {
+                        Some(exit) => break exit,
+                        None => continue,
+                    },
                     5 => {
                         // whatever the Images setting: drop the decoded
                         // sprites, scaled copies and the like (the game's own
@@ -5118,6 +5229,12 @@ impl Frontend for Tty {
         self.render(con, res, None);
     }
 
+    /// The VM's current ctrl-z input history, refreshed before each input
+    /// request so the settings overlay can show it.
+    fn set_ctrl_z_inputs(&mut self, inputs: &[String]) {
+        self.ctrl_z_inputs = inputs.to_vec();
+    }
+
     /// Show the console and wait for input: typed text + Enter, a button
     /// click, any key/click for WAIT, or a timeout. Scrolling keys and the
     /// wheel move through the log meanwhile.
@@ -5580,7 +5697,8 @@ impl Frontend for Tty {
             let key = |code: i64| RawInput::Key { code, data: code };
             match k {
                 Key::CtrlC => return RawInput::Quit,
-                Key::Title | Key::Restart | Key::Reload | Key::Undo => {
+                Key::Undo => return RawInput::Hotkey(crate::frontend::Hotkey::Undo),
+                Key::Title | Key::Restart | Key::Reload => {
                     let req = InputReq { kind: InputKind::Wait, one: false, timeout_ms: None, stop_skip: false };
                     let r = self.anchor_hotkey(con, res, &req, &k);
                     self.force_frame = true;
@@ -6352,7 +6470,7 @@ pub(crate) mod render_tests {
             crate::i18n::set_language(lang);
             let t = Tty::blank(None, cols, rows, ColorMode::True);
             let st = Settings::default();
-            let vis: Vec<usize> = ITEMS.iter().enumerate().filter(|(_, it)| st.shown(it)).map(|(i, _)| i).collect();
+            let vis: Vec<usize> = ITEMS.iter().enumerate().filter(|(_, it)| st.shown(it, false)).map(|(i, _)| i).collect();
             let rows_text = [
                 t!("Manage saves…  (copy, export, back up, restore)"),
                 t!("Clear the picture cache  (frees decoded sprites; they load again when shown)"),
@@ -6380,7 +6498,7 @@ pub(crate) mod render_tests {
         use crate::settings::{Settings, ITEMS};
         let t = Tty::blank(None, 80, 24, ColorMode::True);
         let st = Settings::default();
-        let vis: Vec<usize> = ITEMS.iter().enumerate().filter(|(_, it)| st.shown(it)).map(|(i, _)| i).collect();
+        let vis: Vec<usize> = ITEMS.iter().enumerate().filter(|(_, it)| st.shown(it, false)).map(|(i, _)| i).collect();
         let extra: Vec<String> = (0..20).map(|k| format!("action {}", k)).collect();
         let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
         let n = vis.len() + extra.len();
