@@ -50,6 +50,7 @@ use crate::loader::sjis_len;
 use crate::parser::Program;
 use crate::resources::Resources;
 use crate::vm::debugger::Debugger;
+use std::fs;
 use std::path::PathBuf;
 
 /// Target EE version for compatibility behavior
@@ -668,12 +669,49 @@ impl Vm {
                 Ok(())
             }
             crate::frontend::Hotkey::Undo => {
+                let base = self.ctrl_z.generation_base();
+                let in_generation = self.ctrl_z.current_load_point().is_some_and(|_| self.ctrl_z.inputs.len() > base);
                 if self.ctrl_z.begin_rewind() {
-                    // restore the RNG to what it was at game start, then
-                    // rewind to the title and replay every input except the
-                    // last one (the one being undone)
-                    self.rng.set_state(&self.ctrl_z.initial_rng_state);
-                    Err(Ctrl::Begin("TITLE".into()))
+                    if in_generation {
+                        // Generation ≥ 1: revert every save slot that existed
+                        // at the last load, delete newly created save files,
+                        // restore RNG, load that slot, and go to __LOADED.
+                        let lp = self.ctrl_z.current_load_point().expect("in_generation implies a load point");
+                        let slot = lp.slot;
+                        let rng = lp.rng;
+                        let slot_states: Vec<(i64, Vec<u8>)> = lp.slot_states.clone();
+                        let existing_paths: Vec<PathBuf> = lp.existing_paths.clone();
+                        self.rng.set_state(&rng);
+                        // Revert all save slots that existed at load time.
+                        for (s, bytes) in &slot_states {
+                            let path = self.save_path(*s);
+                            if let Err(e) = fs::write(&path, bytes) {
+                                self.warn(&format!("ctrl-z: reverting save {}: {}", s, e));
+                            }
+                        }
+                        // Delete any save files created during this generation.
+                        if let Ok(entries) = fs::read_dir(self.save_dir()) {
+                            for entry in entries.flatten() {
+                                let path = entry.path();
+                                if path.is_file()
+                                    && path.extension().is_some_and(|e| e == "sav")
+                                    && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("save"))
+                                    && !existing_paths.contains(&path)
+                                {
+                                    let _ = fs::remove_file(&path);
+                                }
+                            }
+                        }
+                        // Only replay inputs from this generation (after the
+                        // load), not pre-load inputs.
+                        self.ctrl_z.replay = self.ctrl_z.inputs[base..].iter().cloned().collect();
+                        self.load_slot(slot)?;
+                        Err(Ctrl::Begin("__LOADED".into()))
+                    } else {
+                        // Generation 0: restore initial RNG and go to title.
+                        self.rng.set_state(&self.ctrl_z.initial_rng_state);
+                        Err(Ctrl::Begin("TITLE".into()))
+                    }
                 } else {
                     Ok(())
                 }

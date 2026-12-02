@@ -8,11 +8,29 @@
 //! the last choice is undone. Repeated Ctrl-Z during the rewind goes back
 //! one input further.
 //!
-//! This deviates from Emuera-EM's save-slot-based approach: replaying from
-//! the initial state handles inputs made at the title screen (before any
-//! save exists), which a save-rewind cannot.
+//! Deviations from Emuera-EM:
+//! - Replays from game start instead of save slots, so title-screen inputs
+//!   work even before any save exists.
+//! - On undo, reverts all save slots that existed at the last load back to
+//!   their load-time bytes, so saves made during the generation don't leak
+//!   into the replay.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
+
+/// A snapshot of save-state taken when a load succeeds.
+pub(crate) struct LoadPoint {
+    /// The slot that was loaded.
+    pub(crate) slot: i64,
+    /// SFMT state at load time.
+    pub(crate) rng: [u64; 625],
+    /// Number of inputs recorded before this load (generation start).
+    pub(crate) input_base: usize,
+    /// Every save file's bytes at load time, keyed by slot number.
+    pub(crate) slot_states: Vec<(i64, Vec<u8>)>,
+    /// All save-file paths that existed at load time.
+    pub(crate) existing_paths: Vec<PathBuf>,
+}
 
 /// Emuera-EM's ctrl-z undo state.
 pub struct CtrlZ {
@@ -23,6 +41,9 @@ pub struct CtrlZ {
     /// Completed inputs since the game started, oldest first. The master
     /// list: each undo pops its last element (the input being undone).
     pub inputs: Vec<String>,
+    /// Load points, one per successful load. The last one governs the
+    /// current generation.
+    pub load_points: Vec<LoadPoint>,
     /// A rewind is underway: inputs are not recorded, and a repeated undo
     /// goes back one input further.
     pub rewind_in_progress: bool,
@@ -37,7 +58,7 @@ pub struct CtrlZ {
 
 impl CtrlZ {
     pub fn new(enabled: bool, initial_rng_state: [u64; 625]) -> Self {
-        Self { enabled, initial_rng_state, inputs: Vec::new(), rewind_in_progress: false, replay: VecDeque::new(), replaying: false }
+        Self { enabled, initial_rng_state, inputs: Vec::new(), load_points: Vec::new(), rewind_in_progress: false, replay: VecDeque::new(), replaying: false }
     }
 
     /// Record one completed input (the value stored as RESULT / RESULTS).
@@ -45,6 +66,24 @@ impl CtrlZ {
         if self.enabled && !self.rewind_in_progress && !self.replaying {
             self.inputs.push(s.to_string());
         }
+    }
+
+    /// Register a successful load as a new generation.
+    pub fn on_load(&mut self, slot: i64, rng: [u64; 625], slot_states: Vec<(i64, Vec<u8>)>, existing_paths: Vec<PathBuf>) {
+        if self.enabled && !self.rewind_in_progress {
+            self.load_points.push(LoadPoint { slot, rng, input_base: self.inputs.len(), slot_states, existing_paths });
+        }
+    }
+
+    /// Returns the input count at the start of the current generation, or
+    /// `0` if no load has happened yet.
+    pub fn generation_base(&self) -> usize {
+        self.load_points.last().map_or(0, |lp| lp.input_base)
+    }
+
+    /// Returns a reference to the current generation's load point, if any.
+    pub fn current_load_point(&self) -> Option<&LoadPoint> {
+        self.load_points.last()
     }
 
     /// Prepare a rewind: the last input (the one being undone) is removed
@@ -152,5 +191,42 @@ mod test {
         assert_eq!(c.inputs, vec!["1"]);
         assert_eq!(c.next_replay(), Some("1".to_string()));
         assert_eq!(c.next_replay(), None);
+    }
+
+    #[test]
+    fn generation_base_without_loads() {
+        let mut c = CtrlZ::new(true, [0; 625]);
+        assert_eq!(c.generation_base(), 0);
+        c.record("x");
+        assert_eq!(c.generation_base(), 0);
+    }
+
+    #[test]
+    fn generation_base_after_load() {
+        let mut c = CtrlZ::new(true, [0; 625]);
+        c.record("before");
+        c.on_load(1, [0; 625], Vec::new(), Vec::new());
+        assert_eq!(c.generation_base(), 1);
+        c.record("after");
+        assert_eq!(c.generation_base(), 1);
+    }
+
+    #[test]
+    fn current_load_point_after_load() {
+        let mut c = CtrlZ::new(true, [0; 625]);
+        assert!(c.current_load_point().is_none());
+        c.on_load(7, [9; 625], Vec::new(), Vec::new());
+        let lp = c.current_load_point().unwrap();
+        assert_eq!(lp.slot, 7);
+        assert_eq!(lp.input_base, 0);
+    }
+
+    #[test]
+    fn on_load_during_rewind_is_noop() {
+        let mut c = CtrlZ::new(true, [0; 625]);
+        c.record("x");
+        assert!(c.begin_rewind());
+        c.on_load(1, [9; 625], Vec::new(), Vec::new()); // must not push during rewind
+        assert_eq!(c.load_points.len(), 0);
     }
 }

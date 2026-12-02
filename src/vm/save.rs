@@ -707,6 +707,30 @@ impl Vm {
         // Sync RNG state from RANDDATA after loading save
         self.sync_rng_from_randdata();
         self.set_lastload(n, chk.mes, chk.version);
+        // Snapshot every save slot at load time so ctrl-z can revert them all
+        // (not just the loaded slot) when undoing this generation.
+        let save_dir = self.save_dir();
+        let mut slot_states: Vec<(i64, Vec<u8>)> = Vec::new();
+        let mut existing_paths: Vec<PathBuf> = Vec::new();
+        if let Ok(entries) = fs::read_dir(&save_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() && path.extension().is_some_and(|e| e == "sav") && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("save")) {
+                    if let Ok(bytes) = fs::read(&path) {
+                        let name = path.file_name().and_then(|n| n.to_str());
+                        if let Some(name) = name {
+                            if name.starts_with("save") && name.ends_with(".sav") {
+                                if let Ok(slot) = name[4..name.len() - 4].parse::<i64>() {
+                                    slot_states.push((slot, bytes));
+                                    existing_paths.push(path);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.ctrl_z.on_load(n, self.rng.get_state(), slot_states, existing_paths);
         Ok(true)
     }
 
