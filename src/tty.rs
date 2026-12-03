@@ -5290,7 +5290,7 @@ impl Frontend for Tty {
         if con.debug.open {
             return self.debug_panel(con, res, req);
         }
-        if !std::mem::take(&mut self.keep_buf) || req.kind == InputKind::Wait {
+        if !std::mem::take(&mut self.keep_buf) || req.kind == InputKind::Wait || self.ctrl_z_replay_remaining > 0 {
             if let Some(prefill) = self.pending_prefill.take() {
                 self.line.set(&prefill);
             } else {
@@ -5305,6 +5305,20 @@ impl Frontend for Tty {
         self.scroll = 0;
         self.render(con, res, Some(req));
         self.copy_text(con, if req.kind == InputKind::Wait { crate::clipboard::Trigger::Wait } else { crate::clipboard::Trigger::Input });
+        // CTRL-Z replay: simulated player — the input bar already holds the
+        // replayed text; after a brief typing delay, simulate Enter so the VM
+        // receives it as if the player had typed and pressed Enter.
+        if self.ctrl_z_replay_remaining > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let s = self.line.take();
+            self.line.remember(&s);
+            if !s.is_empty() {
+                con.reset_style();
+                con.print_ex(&s, false);
+                con.newline();
+            }
+            return InputResult::Text { value: s.clone(), label: s };
+        }
         let deadline = req.timeout_ms.map(|t| Instant::now() + Duration::from_millis(t));
         let (mut last_cols, mut last_rows) = (self.cols, self.rows);
         // a redraw owed for input already handled: done once the burst of

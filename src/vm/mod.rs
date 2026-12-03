@@ -3215,22 +3215,73 @@ impl Vm {
         if self.ctrl_z.replaying {
             match self.ctrl_z.next_replay() {
                 Some(s) => {
-                    // a small delay between replayed inputs lets games that can't
-                    // keep up with a back-to-back replay catch up. Waits are
-                    // blasted through with their empty value so replays run
-                    // fully automatically; the target input (which may itself
-                    // be a wait) is presented to the player after the replay
-                    // finishes, via `pending_input`.
+                    // Simulated player: type the replayed input into the input
+                    // bar, wait 5ms, then simulate Enter so the input goes
+                    // through the normal frontend path (mes_skip, skip_disp,
+                    // begin_input, … all apply as for a real player). The
+                    // <setting>ms delay between inputs comes after fe.input
+                    // returns below.
                     let delay_ms = Self::ctrl_z_replay_delay_ms();
-                    // inputs still queued to replay, including this one (countdown)
                     let remaining = self.ctrl_z.replay.len() + 1;
                     self.fe.ctrl_z_replay(remaining, delay_ms);
+                    // 5ms typing delay before simulated Enter
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    self.ctrl_z.pending_input = Some(s.clone());
+                    self.fe.set_ctrl_z_inputs(&self.ctrl_z.inputs, Some(&s));
+                    let r = self.fe.input(&mut self.con, &mut self.res, req);
+                    let result = match r {
+                        InputResult::Text { value, label } => {
+                            self.last_input = value.clone();
+                            let label = if value.is_empty() { &self.con.last_print } else { &label };
+                            self.ctrl_z.record(&value, label);
+                            Ok(Some(value))
+                        }
+                        InputResult::Line(s) => {
+                            self.macro_queue = crate::macros::expand(&s).into();
+                            let p = self.macro_queue.pop_front().unwrap_or_default();
+                            match self.macro_piece(p, req) {
+                                InputResult::Text { value, label } => {
+                                    self.last_input = value.clone();
+                                    let label = if value.is_empty() { &self.con.last_print } else { &label };
+                                    self.ctrl_z.record(&value, label);
+                                    Ok(Some(value))
+                                }
+                                InputResult::Skip(s) => {
+                                    self.mes_skip = true;
+                                    self.last_input = s.clone();
+                                    self.ctrl_z.record(&s, &s);
+                                    Ok(Some(s))
+                                }
+                                _ => Ok(None),
+                            }
+                        }
+                        InputResult::Skip(s) => {
+                            self.mes_skip = true;
+                            self.last_input = s.clone();
+                            self.ctrl_z.record(&s, &s);
+                            Ok(Some(s))
+                        }
+                        InputResult::Timeout => Ok(None),
+                        InputResult::Quit => Err(Ctrl::Quit),
+                        InputResult::Hotkey(h) => {
+                            self.hotkey(h)?;
+                            return self.raw_input(req);
+                        }
+                        InputResult::Debug(a) => {
+                            self.debug_action(a);
+                            return self.raw_input(req);
+                        }
+                        InputResult::CtrlZRevert { inputs_to_drop, backup_saves, keep_saves } => {
+                            self.ctrl_z_revert(inputs_to_drop, backup_saves, keep_saves)?;
+                            return self.raw_input(req);
+                        }
+                    };
                     if delay_ms > 0 {
                         std::thread::sleep(std::time::Duration::from_millis(delay_ms));
                         // redraw so the top bar shows replay progress during the pause
                         self.fe.refresh(&mut self.con, &mut self.res);
                     }
-                    return Ok(Some(s));
+                    return result;
                 }
                 // replay exhausted: clear the top bar progress text
                 None => self.fe.ctrl_z_replay(0, 0),
