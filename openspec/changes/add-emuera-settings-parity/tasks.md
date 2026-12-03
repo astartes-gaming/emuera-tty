@@ -20,11 +20,11 @@
 ## 3. Terminal equivalents and not-applicable settings
 
 - [x] 3.1 マウスを使用する (mouse off), スクロール行数 (wheel step when the player hasn't set one), Ctrl-Z, クリップボード scroll lines; record window/FPS/drawing/menu/instances/editor/Rikai/plugin settings as not applicable. Done: mouse off and the wheel step honoured, English config output honoured on the settings page, the clipboard's scroll lines is unused in Emuera too; every other row of the parity table says why it doesn't apply.
-- [ ] 3.2 Ctrl-Zで元に戻す機能を有効にする: undo the last input by reloading the last save or load and replaying the inputs since, the last one left out, with the random state restored (Emuera's `CtrlZ.cs`). Verify: a headless test that saves, makes three choices, undoes one and ends where two choices would.
+- [x] 3.2 Ctrl-Zで元に戻す機能を有効にする: undo the last input by reloading the last save or load and replaying the inputs since, the last one left out, with the random state restored (Emuera's `CtrlZ.cs`). Verify: a headless test that saves, makes three choices, undoes one and ends where two choices would.
 
 ## 4. Game settings page
 
-- [ ] 4.1 Emuera's tabs and all items on the page; not-applicable items shown greyed with the reason; `_fixed.config` items locked; script-behaviour items note "after restart". Verify: render test of each tab at 80 columns; editing writes `emuera.config` as Emuera does.
+- [x] 4.1 Emuera's tabs and all items on the page; not-applicable items shown greyed with the reason; `_fixed.config` items locked; script-behaviour items note "after restart". Verify: render test of each tab at 80 columns; editing writes `emuera.config` as Emuera does.
 
 ## 5. @ commands
 
@@ -38,4 +38,4 @@
 
 ## 7. Docs
 
-- [ ] 7.1 Wiki *Settings* and *Debugging*, man page, `doc/differences.md`. Verify: `tools/wiki_sync.sh --dry-run` (or equivalent) shows the pages.
+- [x] 7.1 Wiki *Settings* and *Debugging*, man page, `doc/differences.md`. Verify: `tools/wiki_sync.sh --dry-run` (or equivalent) shows the pages.
