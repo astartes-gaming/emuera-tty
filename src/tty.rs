@@ -2665,7 +2665,9 @@ impl Tty {
             if count >= need {
                 break;
             }
-            let all_key = self.mt.is_some().then(|| line_key(l));
+            // the key of the line on this row, always (not only while
+            // translating): used to map a click back to its console line
+            let all_key = Some(line_key(l));
             let tr = match blocks.get(&i) {
                 Some(t) => Some(t.clone()),
                 None if self.mt.is_some() => {
@@ -3445,7 +3447,26 @@ impl Tty {
 
     fn click_copies(&mut self, con: &Console, btn: u16, x: u16, y: u16) {
         use crate::clipboard::Trigger;
-        match btn & !(4 | 8 | 16) {
+        let button = btn & !(4 | 8 | 16);
+        // Ctrl + middle click: copy the single line under the cursor.
+        // `y` is the raw 1-based terminal row here (row 1 is the top bar;
+        // visible content starts at row 2, i.e. row_all[0]).
+        if btn & 16 != 0 && button == 1 {
+            if y < 2 {
+                return;
+            }
+            let cfg = self.clip_config(con);
+            let row = y.saturating_sub(2) as usize;
+            if let Some(Some(key)) = self.row_all.get(row).copied() {
+                if let Some(line) = con.lines.iter().find(|l| line_key(l) == key) {
+                    if let Some(seq) = self.clip.copy_line(line, &cfg) {
+                        write_all(&seq);
+                    }
+                }
+            }
+            return;
+        }
+        match button {
             0 => {
                 let double = self.last_click.is_some_and(|(t, p)| t.elapsed() < Duration::from_millis(400) && p == (x, y));
                 self.last_click = Some((Instant::now(), (x, y)));

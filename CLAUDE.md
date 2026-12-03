@@ -86,6 +86,8 @@ cargo fmt                                   # format before committing (rustfmt.
 ./target/release/emuera-tty --install       # install to ~/.local/bin
 ```
 
+> **Never run `cargo test --lib`:** `lib.rs` exists only for the Android cdylib build (`include!("main.rs")` + `mod android`, compiled by `android/build.sh` — a separate build). All tests live in `#[cfg(test)]` modules in `src/` and in `tests/`; `cargo test --release` covers them. `--lib` compiles nothing relevant to the main binary and runs zero tests here. Do not use `--lib` in the main project.
+
 Running a game without the TUI (scripts, tests, reproductions):
 
 ```sh

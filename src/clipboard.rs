@@ -162,6 +162,29 @@ impl Clipboard {
         self.last_text = text;
         Some(seq.into_bytes())
     }
+
+    /// OSC 52 sequence copying just `line`'s text, for a Ctrl+middle click
+    /// on the line under the cursor. Always enabled; honours the
+    /// min-interval and de-dups against the last copied text.
+    pub fn copy_line(&mut self, line: &Line, cfg: &ClipConfig) -> Option<Vec<u8>> {
+        if self.last_time.is_some_and(|l| l.elapsed() < cfg.min_interval) {
+            return None;
+        }
+        let text = plain(line, cfg);
+        if text.trim().is_empty() {
+            return None;
+        }
+        let mut out = String::new();
+        out.push_str(&text);
+        out.push('\n');
+        if out == self.last_text {
+            return None;
+        }
+        self.last_time = Some(Instant::now());
+        self.last_text = out.clone();
+        let seq = format!("\x1b]52;c;{}\x07", base64::engine::general_purpose::STANDARD.encode(out.as_bytes()));
+        Some(seq.into_bytes())
+    }
 }
 
 #[cfg(test)]
@@ -185,5 +208,22 @@ mod tests {
         con.print("more");
         con.newline();
         assert!(cb.check(&con, &ClipConfig { min_interval: Duration::ZERO, ..cfg.clone() }, Trigger::Wait).is_none());
+    }
+
+    #[test]
+    fn copies_single_line() {
+        let mut con = Console::new();
+        con.print("first line");
+        con.newline();
+        con.print("second line");
+        con.newline();
+        let cfg = ClipConfig { enabled: true, ..ClipConfig::default() };
+        let mut cb = Clipboard::default();
+        let seq = cb.copy_line(&con.lines[1], &cfg).unwrap();
+        let s = String::from_utf8(seq).unwrap();
+        let b64 = s.trim_start_matches("\x1b]52;c;").trim_end_matches('\x07');
+        assert_eq!(base64::engine::general_purpose::STANDARD.decode(b64).unwrap(), b"second line\n");
+        // min interval blocks a repeat
+        assert!(cb.copy_line(&con.lines[1], &cfg).is_none());
     }
 }
