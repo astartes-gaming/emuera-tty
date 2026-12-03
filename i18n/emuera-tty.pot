@@ -2060,6 +2060,10 @@ msgid "Input history…  (go back to an earlier input point)"
 msgstr ""
 
 #: src/tty.rs
+msgid "Export input history…  (write the recorded inputs to undo-input-history-N.txt)"
+msgstr ""
+
+#: src/tty.rs
 msgid "Test the translator…  (translates a sample line)"
 msgstr ""
 
@@ -2184,6 +2188,15 @@ msgstr ""
 
 #: src/tty.rs
 msgid "translation is off: no cache to clear"
+msgstr ""
+
+#: src/tty.rs
+msgid "no input history to export"
+msgstr ""
+
+#: src/tty.rs
+#, no-c-format
+msgid "input history exported ({n} inputs) to {path}"
 msgstr ""
 
 #: src/tty.rs

@@ -51,6 +51,7 @@ use crate::parser::Program;
 use crate::resources::Resources;
 use crate::vm::debugger::Debugger;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 
 /// Target EE version for compatibility behavior
@@ -508,6 +509,11 @@ pub struct Vm {
     pub log: Vec<String>,
     /// Keep warnings in `log` instead of printing them (full-screen UI).
     pub defer_warnings: bool,
+    /// `EMUERA_CREATE_UNDO_LOG=1`: path of the undo log being written during
+    /// a CTRL-Z rewind, if any.
+    undo_log_path: Option<PathBuf>,
+    /// `EMUERA_CREATE_PLAYER_LOG=1`: path of the player input log, if any.
+    player_log_path: Option<PathBuf>,
 }
 
 /// The VM thread's stack size, as `main` got it (Haiku allows a thread
@@ -571,6 +577,20 @@ impl Vm {
 
         let rng = Sfmt::new(seed);
         let initial_rng = rng.get_state();
+        // EMUERA_CREATE_PLAYER_LOG=1: log player inputs to
+        // <game root>/emuera-tty-logs/player-log-N.txt (next available N).
+        let player_log_path = if std::env::var("EMUERA_CREATE_PLAYER_LOG").as_deref() == Ok("1") {
+            let log_dir = game_dir.join("emuera-tty-logs");
+            let _ = std::fs::create_dir_all(&log_dir);
+            let mut idx = 0usize;
+            while log_dir.join(format!("player-log-{}.txt", idx)).exists() {
+                idx += 1;
+            }
+            Some(log_dir.join(format!("player-log-{}.txt", idx)))
+        } else {
+            None
+        };
+
         let mut vm = Vm {
             prog,
             csv,
@@ -637,6 +657,8 @@ impl Vm {
             state: "TITLE".into(),
             log: Vec::new(),
             defer_warnings: false,
+            undo_log_path: None,
+            player_log_path,
         };
         vm.defer_warnings = vm.fe.is_fullscreen();
         vm.con.width = vm.fe.cols().saturating_sub(1).max(20);
@@ -687,6 +709,17 @@ impl Vm {
         let n = self.ctrl_z.rewind_n(inputs_to_drop);
         if n == 0 {
             return Ok(());
+        }
+        // EMUERA_CREATE_UNDO_LOG=1: log every replayed input during this
+        // rewind to <game root>/emuera-tty-logs/undo-log-N.txt (next available N).
+        if std::env::var("EMUERA_CREATE_UNDO_LOG").as_deref() == Ok("1") {
+            let log_dir = self.game_dir.join("emuera-tty-logs");
+            let _ = std::fs::create_dir_all(&log_dir);
+            let mut idx = 0usize;
+            while log_dir.join(format!("undo-log-{}.txt", idx)).exists() {
+                idx += 1;
+            }
+            self.undo_log_path = Some(log_dir.join(format!("undo-log-{}.txt", idx)));
         }
         // Emuera's GotoTitle clears the screen when going back to the title;
         // undo does the same for the scrollback so the replay starts clean.
@@ -787,6 +820,21 @@ impl Vm {
     #[allow(dead_code)]
     pub fn ctrl_z_inputs(&self) -> &[InputEntry] {
         &self.ctrl_z.inputs
+    }
+
+    /// Append one line to the player input log
+    /// (`EMUERA_CREATE_PLAYER_LOG=1`), if enabled. Skipped while a CTRL-Z
+    /// replay is underway: replayed inputs go to the undo log instead.
+    fn player_log(&mut self, entry: &str) {
+        if self.ctrl_z.replaying {
+            return;
+        }
+        if let Some(path) = &self.player_log_path {
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = f.write_all(entry.as_bytes());
+                let _ = f.write_all(b"\n");
+            }
+        }
     }
 
     /// Milliseconds to sleep between replayed inputs during a CTRL-Z rewind.
@@ -3221,9 +3269,28 @@ impl Vm {
                     // begin_input, … all apply as for a real player). The
                     // <setting>ms delay between inputs comes after fe.input
                     // returns below.
-                    let delay_ms = Self::ctrl_z_replay_delay_ms();
+                    let mut delay_ms = Self::ctrl_z_replay_delay_ms();
+                    // Don't let the inter-input delay outrun a timed wait's
+                    // timeout: cap it to 100ms before the timeout so the
+                    // replay keeps pace with real play (TWAIT, TINPUT,
+                    // TINPUTS). No timeout: use the configured delay as-is.
+                    if let Some(t) = req.timeout_ms {
+                        delay_ms = delay_ms.min(t.saturating_sub(100));
+                    }
                     let remaining = self.ctrl_z.replay.len() + 1;
                     self.fe.ctrl_z_replay(remaining, delay_ms);
+                    // EMUERA_CREATE_UNDO_LOG: record each replayed input.
+                    // Use the replayed value itself (empty for waits) rather
+                    // than req.kind, because req.kind may be Wait even for a
+                    // non-empty replayed value (e.g. after CtrlZRevert reuses
+                    // the original req). Matches the history export format.
+                    if let Some(path) = &self.undo_log_path {
+                        let entry = if s.is_empty() { "<enter>".to_string() } else { s.clone() };
+                        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                            let _ = f.write_all(entry.as_bytes());
+                            let _ = f.write_all(b"\n");
+                        }
+                    }
                     // 5ms typing delay before simulated Enter
                     std::thread::sleep(std::time::Duration::from_millis(5));
                     self.ctrl_z.pending_input = Some(s.clone());
@@ -3231,12 +3298,14 @@ impl Vm {
                     let r = self.fe.input(&mut self.con, &mut self.res, req);
                     let result = match r {
                         InputResult::Text { value, label } => {
+                            self.player_log(&value);
                             self.last_input = value.clone();
                             let label = if value.is_empty() { &self.con.last_print } else { &label };
                             self.ctrl_z.record(&value, label);
                             Ok(Some(value))
                         }
                         InputResult::Line(s) => {
+                            self.player_log(&s);
                             self.macro_queue = crate::macros::expand(&s).into();
                             let p = self.macro_queue.pop_front().unwrap_or_default();
                             match self.macro_piece(p, req) {
@@ -3256,6 +3325,7 @@ impl Vm {
                             }
                         }
                         InputResult::Skip(s) => {
+                            self.player_log(&s);
                             self.mes_skip = true;
                             self.last_input = s.clone();
                             self.ctrl_z.record(&s, &s);
@@ -3291,6 +3361,7 @@ impl Vm {
         // IS_PRINT flag), and a script INPUT under it is an error
         if self.con.skip_disp {
             if req.kind == InputKind::Wait {
+                self.player_log("<enter>");
                 self.ctrl_z.record("", &self.con.last_print);
                 return Ok(Some(String::new()));
             }
@@ -3307,6 +3378,7 @@ impl Vm {
         // by itself until an input needs a value or a FORCEWAIT, as in Emuera
         if self.mes_skip {
             if req.kind == InputKind::Wait && !req.stop_skip {
+                self.player_log("<enter>");
                 self.ctrl_z.record("", &self.con.last_print);
                 return Ok(Some(String::new()));
             }
@@ -3384,11 +3456,13 @@ impl Vm {
         };
         match r {
             InputResult::Line(s) => {
+                self.player_log(&s);
                 self.last_input = s.clone();
                 self.ctrl_z.record(&s, &s);
                 Ok(Some(s))
             }
             InputResult::Text { value, label } => {
+                self.player_log(&value);
                 self.last_input = value.clone();
                 // a WAIT has an empty value: show the last printed line as
                 // its history label so `[WAIT] <last PRINT>` appears even
@@ -3403,7 +3477,14 @@ impl Vm {
                 self.ctrl_z.record(&s, &s);
                 Ok(Some(s))
             }
-            InputResult::Timeout => Ok(None),
+            InputResult::Timeout => {
+                // a timed wait/input that reached its timeout: record an empty
+                // entry so a CTRL-Z replay consumes a slot for it and stays in
+                // sync with real play (TWAIT, TINPUT, TINPUTS all time out here)
+                self.player_log("<timeout>");
+                self.ctrl_z.record("", &self.con.last_print);
+                Ok(None)
+            }
             InputResult::Quit => Err(Ctrl::Quit),
             InputResult::Hotkey(h) => {
                 self.hotkey(h)?;

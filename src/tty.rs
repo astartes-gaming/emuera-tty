@@ -3836,6 +3836,7 @@ impl Tty {
         let exit = loop {
             // CTRL-Z undo on in the game's config? Gates the two new rows.
             let ctrl_z_enabled = self.game.as_ref().is_some_and(|(g, _)| crate::emuconfig::Values::read(g).bool("Ctrl-Zで元に戻す機能を有効にする"));
+            let undo_log_env = std::env::var("EMUERA_CREATE_UNDO_LOG").as_deref() == Ok("1");
             // the settings shown (the translation ones hide while the
             // Translator is off; input history and Ctrl-Z behavior need CTRL-Z)
             let vis: Vec<usize> =
@@ -3854,6 +3855,9 @@ impl Tty {
             rows.push((t!("Manage saves…  (copy, export, back up, restore)"), 2));
             if ctrl_z_enabled {
                 rows.push((t!("Input history…  (go back to an earlier input point)"), 15));
+            }
+            if ctrl_z_enabled && undo_log_env {
+                rows.push((t!("Export input history…  (write the recorded inputs to undo-input-history-N.txt)"), 16));
             }
             if !matches!(st.get("translator"), "off" | "file") {
                 rows.push((t!("Test the translator…  (translates a sample line)"), 3));
@@ -4094,6 +4098,41 @@ impl Tty {
                         Some(exit) => break exit,
                         None => continue,
                     },
+                    16 => {
+                        // Export input history: write the recorded inputs to
+                        // undo-input-history-N.txt (next available N), one
+                        // entry per line, <enter> for waits — same formatting
+                        // as the undo/player logs.
+                        let Some((game_dir, _)) = self.game.as_ref() else {
+                            note = t!("no game folder known here");
+                            continue;
+                        };
+                        let inputs: Vec<InputEntry> = self.ctrl_z_inputs.clone();
+                        if inputs.is_empty() {
+                            note = t!("no input history to export");
+                            continue;
+                        }
+                        let log_dir = game_dir.join("emuera-tty-logs");
+                        let _ = std::fs::create_dir_all(&log_dir);
+                        let mut idx = 0usize;
+                        while log_dir.join(format!("undo-input-history-{}.txt", idx)).exists() {
+                            idx += 1;
+                        }
+                        let path = log_dir.join(format!("undo-input-history-{}.txt", idx));
+                        match std::fs::File::create(&path) {
+                            Ok(mut f) => {
+                                let mut count = 0usize;
+                                for entry in &inputs {
+                                    let line = if entry.value.is_empty() { "<enter>" } else { &entry.value };
+                                    let _ = writeln!(f, "{line}");
+                                    count += 1;
+                                }
+                                let path_s = path.display().to_string();
+                                note = t!("input history exported ({n} inputs) to {path}", n = count, path = path_s);
+                            }
+                            Err(e) => note = format!("export failed: {e}"),
+                        }
+                    }
                     5 => {
                         // whatever the Images setting: drop the decoded
                         // sprites, scaled copies and the like (the game's own
