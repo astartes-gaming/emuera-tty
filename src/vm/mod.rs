@@ -3469,7 +3469,7 @@ impl Vm {
         // a script running this long since the last input asks the player
         // whether to stop it (Process.checkInfiniteLoop)
         let alert_ms = self.con.infinite_loop_alert_time;
-        if alert_ms > 0 && !self.con.disable_infinite_loop_detection {
+        if alert_ms > 0 && !self.con.disable_infinite_loop_detection && !self.ctrl_z.replaying {
             let elapsed = self.loop_check_time.elapsed().as_millis() as u64;
             if elapsed >= alert_ms {
                 let (file, line, func) = match self.frames.last() {
