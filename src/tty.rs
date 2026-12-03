@@ -1081,6 +1081,11 @@ pub struct Tty {
     mem_seen: Option<(Instant, Option<u64>)>,
     /// when the script started its current stretch of computing
     busy_since: Option<Instant>,
+    /// when the previous wait/input was reached: used to time the cycle to
+    /// the next wait/input, shown in the bottom row in milliseconds
+    last_wait: Option<Instant>,
+    /// milliseconds from the previous wait/input to this one (None: first)
+    wait_elapsed: Option<u64>,
     /// the "Copy to clipboard" setting: game (emuera.config), on, off
     pub clip_mode: String,
     clip: crate::clipboard::Clipboard,
@@ -1480,6 +1485,8 @@ impl Tty {
             bar: None,
             mem_seen: None,
             busy_since: None,
+            last_wait: None,
+            wait_elapsed: None,
             clip_mode: "game".into(),
             clip: crate::clipboard::Clipboard::default(),
             last_click: None,
@@ -4754,6 +4761,9 @@ impl Tty {
         // sends nothing for F1…F12, and its TERM says xterm-256color)
         let f3 = self.f_key_free(3) && !cfg!(target_os = "redox");
         let settings_part = format!("{} {}", if f3 { "F3" } else { "Ctrl-O" }, t!("settings"));
+        if let Some(ms) = self.wait_elapsed {
+            parts.push((format!("{ms}ms"), "\x1b[0;2m"));
+        }
         parts.push((settings_part.clone(), "\x1b[0;2m"));
         let width = |p: &[(String, &str)]| p.iter().map(|(s, _)| s.chars().map(|c| UnicodeWidthChar::width(c).unwrap_or(0)).sum::<usize>() + 2).sum::<usize>();
         while !parts.is_empty() && used + width(&parts) >= cols {
@@ -5342,6 +5352,12 @@ impl Frontend for Tty {
             self.macros();
         }
         self.scroll = 0;
+        // time from the previous wait/input's completion to this one, shown
+        // in the bottom row. Computed before the first render so the initial
+        // frame isn't stale; set again at each input completion (below), so
+        // the user's typing/reading time during a wait is never counted.
+        let now = Instant::now();
+        self.wait_elapsed = self.last_wait.map(|prev| now.duration_since(prev).as_millis() as u64);
         self.render(con, res, Some(req));
         self.copy_text(con, if req.kind == InputKind::Wait { crate::clipboard::Trigger::Wait } else { crate::clipboard::Trigger::Input });
         // CTRL-Z replay: simulated player — the input bar already holds the
@@ -5383,6 +5399,7 @@ impl Frontend for Tty {
                     let now = Instant::now();
                     if now >= d {
                         self.keep_buf = true;
+                        self.last_wait = Some(Instant::now());
                         return InputResult::Timeout;
                     }
                     ((d - now).as_millis() as i32).min(200)
@@ -5525,6 +5542,7 @@ impl Frontend for Tty {
                         }
                         0 if press => {
                             if req.kind == InputKind::Wait {
+                                self.last_wait = Some(Instant::now());
                                 return InputResult::Text { value: String::new(), label: String::new() };
                             }
                             if let Some(b) = self.click_at(x, y) {
@@ -5539,6 +5557,7 @@ impl Frontend for Tty {
                                 }
                                 let label =
                                     con.button_labels().iter().find(|(val, _)| val.to_string() == v).map(|(_, lbl)| lbl.clone()).unwrap_or_else(|| v.clone());
+                                self.last_wait = Some(Instant::now());
                                 return InputResult::Text { value: v, label };
                             }
                         }
@@ -5555,6 +5574,7 @@ impl Frontend for Tty {
                             con.reset_style();
                             con.print_ex("[skip]", false);
                             con.newline();
+                            self.last_wait = Some(Instant::now());
                             return InputResult::Skip(String::new());
                         }
                         _ => {}
@@ -5565,6 +5585,7 @@ impl Frontend for Tty {
                     con.reset_style();
                     con.print_ex("[skip]", false);
                     con.newline();
+                    self.last_wait = Some(Instant::now());
                     return InputResult::Skip(String::new());
                 }
                 // "Tab completion": the box is completed to a button's value
@@ -5586,6 +5607,7 @@ impl Frontend for Tty {
                         con.reset_style();
                         con.print_ex(&text, false);
                         con.newline();
+                        self.last_wait = Some(Instant::now());
                         return InputResult::Line(text);
                     }
                 }
@@ -5631,6 +5653,7 @@ impl Frontend for Tty {
                         con.print_ex(&s, false);
                         con.newline();
                     }
+                    self.last_wait = Some(Instant::now());
                     return InputResult::Line(s);
                 }
                 Key::Backspace => {
@@ -5664,6 +5687,7 @@ impl Frontend for Tty {
                         con.reset_style();
                         con.print_ex(&s, false);
                         con.newline();
+                        self.last_wait = Some(Instant::now());
                         return InputResult::Text { value: s.clone(), label: s };
                     }
                     self.line.insert(c);
