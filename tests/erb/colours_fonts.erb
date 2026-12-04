@@ -23,6 +23,20 @@ CALL CHECK, "fontregular", GETSTYLE() == 0
 FONTSTYLE 4
 CALL CHECK, "fontstyle", GETSTYLE() == 4
 FONTREGULAR
+;PRINTD and the other …D prints drop SETCOLOR's colour but keep the font
+;style (EmueraConsole.Style): AnonTW's bold/italic dialogue is PRINTFORMDW
+FONTBOLD
+SETCOLOR 255, 0, 0
+PRINTD styled
+LOCALS = %HTML_POPPRINTINGSTR()%
+CALL CHECK, "printd keeps bold", STRCOUNT(LOCALS, "<b>") == 1
+CALL CHECK, "printd drops setcolor", STRCOUNT(LOCALS, "font color") == 0
+FONTITALIC
+PRINTFORMD styled
+LOCALS = %HTML_POPPRINTINGSTR()%
+CALL CHECK, "printformd keeps italic", STRCOUNT(LOCALS, "<i>") == 1
+RESETCOLOR
+FONTREGULAR
 ALIGNMENT CENTER
 CALL CHECKS, "currentalign", CURRENTALIGN(), "CENTER"
 ALIGNMENT LEFT

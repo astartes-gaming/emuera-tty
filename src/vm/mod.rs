@@ -3192,9 +3192,12 @@ impl Vm {
     /// Output text for a PRINT-family command: colours (D ignores
     /// SETCOLOR), PRINTC column padding, then newline / WAIT per the flags.
     pub fn do_print(&mut self, s: &str, fl: PrintFlags) -> VmResult<()> {
+        // PRINTD and the other …D prints ignore SETCOLOR only: the font
+        // style (FONTBOLD, FONTITALIC, FONTSTYLE) stays (Emuera's
+        // EmueraConsole.Style keeps userStyle.FontStyle and Fontname)
         let saved = if fl.default_color { Some(self.con.style.clone()) } else { None };
         if fl.default_color {
-            self.con.reset_style();
+            self.con.style.fg = self.con.default_fg;
         }
         // Emuera pads right-aligned items to PRINTCLENGTH and left-aligned
         // ones (PRINTLC) to one more
