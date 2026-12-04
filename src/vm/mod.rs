@@ -3267,11 +3267,10 @@ impl Vm {
             match self.ctrl_z.next_replay() {
                 Some(s) => {
                     // Simulated player: type the replayed input into the input
-                    // bar, wait 5ms, then simulate Enter so the input goes
-                    // through the normal frontend path (mes_skip, skip_disp,
-                    // begin_input, … all apply as for a real player). The
-                    // <setting>ms delay between inputs comes after fe.input
-                    // returns below.
+                    // bar, then simulate Enter so the input goes through the
+                    // normal frontend path (mes_skip, skip_disp, begin_input,
+                    // … all apply as for a real player). The <setting>ms delay
+                    // between inputs comes after fe.input returns below.
                     let mut delay_ms = Self::ctrl_z_replay_delay_ms();
                     // Don't let the inter-input delay outrun a timed wait's
                     // timeout: cap it to 100ms before the timeout so the
@@ -3294,8 +3293,6 @@ impl Vm {
                             let _ = f.write_all(b"\n");
                         }
                     }
-                    // 5ms typing delay before simulated Enter
-                    std::thread::sleep(std::time::Duration::from_millis(5));
                     self.ctrl_z.pending_input = Some(s.clone());
                     self.fe.set_ctrl_z_inputs(&self.ctrl_z.inputs, Some(&s));
                     let r = self.fe.input(&mut self.con, &mut self.res, req);

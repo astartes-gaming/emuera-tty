@@ -5382,10 +5382,9 @@ impl Frontend for Tty {
         self.render(con, res, Some(req));
         self.copy_text(con, if req.kind == InputKind::Wait { crate::clipboard::Trigger::Wait } else { crate::clipboard::Trigger::Input });
         // CTRL-Z replay: simulated player — the input bar already holds the
-        // replayed text; after a brief typing delay, simulate Enter so the VM
-        // receives it as if the player had typed and pressed Enter.
+        // replayed text; simulate Enter so the VM receives it as if the player
+        // had typed and pressed Enter.
         if self.ctrl_z_replay_remaining > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(5));
             let s = self.line.take();
             self.line.remember(&s);
             if !s.is_empty() {
