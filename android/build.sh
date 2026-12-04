@@ -226,6 +226,11 @@ cat <<EOF
         <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
       </intent-filter>
     </provider>
+    <!-- share a game's emuera.config with an external text editor -->
+    <provider android:name=".ConfigProvider"
+        android:authorities="io.github.astartes_gaming.emuera.config"
+        android:exported="false"
+        android:grantUriPermissions="true" />
   </application>
 </manifest>
 EOF

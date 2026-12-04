@@ -36,11 +36,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 import kotlin.random.Random
+import kotlin.text.Charsets
 import kotlin.text.lowercase
 
 private const val PICK_ARCHIVE = 1
 private const val PICK_FOLDER = 2
 private const val PICK_FONT = 3
+private const val PICK_CONFIG = 4
 private const val PREFS_ICON = "emuera_tty_icons"
 private const val KEY_ICON = "alternate_icon"
 
@@ -59,6 +61,8 @@ class MainActivity : Activity() {
     private var importing = false
     /** Game directory for the font picker. */
     private var fontGameDir: File? = null
+    /** Game directory whose emuera.config is being imported or edited. */
+    private var configGameDir: File? = null
 
     private fun gameIntent() = Intent(this, GameActivity::class.java).putExtra("tablet", resources.configuration.smallestScreenWidthDp >= 600)
 
@@ -226,13 +230,19 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     addView(iconButton("✕", "Delete $name") { confirmDelete(name) })
                 })
-                // everything else below
+                // everything else below, each taking the full row width
                 addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(iconButton("⚙", "Settings for $name") { showGameSettings(gameDir) {} })
-                    addView(iconButton("𝑓", "Font for $name") { pickFont(gameDir) })
-                    addView(iconButton("𝑓✕", "Unset font for $name") { unsetFont(gameDir) })
+                    orientation = LinearLayout.VERTICAL
+                    addView(fullWidthButton("Game config", "Settings for $name") { showGameSettings(gameDir) {} })
+                    addView(fullWidthButton("Import other config", "Import another config file for $name") { importOtherConfig(gameDir) })
+                    addView(fullWidthButton("Edit config (text editor)", "Edit $name's emuera.config in a text editor") { editConfig(gameDir) })
+                    addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(fullWidthButton("Set font", "Font for $name") { pickFont(gameDir) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(fullWidthButton("Remove font", "Unset font for $name") { unsetFont(gameDir) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    })
+                    addView(fontLabel(gameDir))
                 })
             })
         }
@@ -257,6 +267,16 @@ class MainActivity : Activity() {
         isEnabled = !importing
         minWidth = 0
         minimumWidth = (48 * resources.displayMetrics.density).toInt()
+        setOnClickListener { click() }
+    }
+
+    /** A button that takes the full row width. */
+    private fun fullWidthButton(text: String, description: String, click: () -> Unit) = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        contentDescription = description
+        // (an import may be replacing this game's folder)
+        isEnabled = !importing
         setOnClickListener { click() }
     }
 
@@ -423,6 +443,99 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /** Let the user pick a different config file, then offer to replace this game's emuera.config. */
+    private fun importOtherConfig(gameDir: File) {
+        configGameDir = gameDir
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        startActivityForResult(startAt(i), PICK_CONFIG)
+    }
+
+    /** Open a chooser of installed text editors so the user can edit this game's emuera.config by hand. */
+    private fun editConfig(gameDir: File) {
+        val config = File(gameDir, "emuera.config")
+        if (!config.exists()) {
+            status.text = "No emuera.config for ${gameDir.name}"
+            return
+        }
+        val uri = Uri.Builder().scheme("content")
+            .authority("io.github.astartes_gaming.emuera.config")
+            .path("config/${gameDir.name}").build()
+        val i = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "text/plain")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(i, "Edit config with"))
+    }
+
+    /** Reads the font family name (name ID 1) from a TTF/OTF file's name table, or null. */
+    private fun fontFamilyName(file: File): String? {
+        val bytes = file.readBytes()
+        if (bytes.size < 12) return null
+        val numTables = ((bytes[4].toInt() and 0xFF) shl 8) or (bytes[5].toInt() and 0xFF)
+        var off = 12
+        var nameTableOffset = -1
+        for (i in 0 until numTables) {
+            if (off + 16 > bytes.size) break
+            val tag = String(bytes, off, 4, Charsets.US_ASCII)
+            val tableOffset = ((bytes[off+8].toInt() and 0xFF) shl 24) or ((bytes[off+9].toInt() and 0xFF) shl 16) or ((bytes[off+10].toInt() and 0xFF) shl 8) or (bytes[off+11].toInt() and 0xFF)
+            if (tag == "name") { nameTableOffset = tableOffset }
+            off += 16
+        }
+        if (nameTableOffset < 0) return null
+        val n = nameTableOffset
+        if (n + 6 > bytes.size) return null
+        val format = ((bytes[n].toInt() and 0xFF) shl 8) or (bytes[n+1].toInt() and 0xFF)
+        val count = ((bytes[n+2].toInt() and 0xFF) shl 8) or (bytes[n+3].toInt() and 0xFF)
+        val stringOffset = ((bytes[n+4].toInt() and 0xFF) shl 8) or (bytes[n+5].toInt() and 0xFF)
+        if (format != 0) return null
+        var best: String? = null
+        var bestPlatform = -1
+        for (i in 0 until count) {
+            val rec = n + 6 + i * 12
+            if (rec + 12 > bytes.size) break
+            val platformID = ((bytes[rec].toInt() and 0xFF) shl 8) or (bytes[rec+1].toInt() and 0xFF)
+            val encodingID = ((bytes[rec+2].toInt() and 0xFF) shl 8) or (bytes[rec+3].toInt() and 0xFF)
+            val languageID = ((bytes[rec+4].toInt() and 0xFF) shl 8) or (bytes[rec+5].toInt() and 0xFF)
+            val nameID = ((bytes[rec+6].toInt() and 0xFF) shl 8) or (bytes[rec+7].toInt() and 0xFF)
+            val length = ((bytes[rec+8].toInt() and 0xFF) shl 8) or (bytes[rec+9].toInt() and 0xFF)
+            val offset = ((bytes[rec+10].toInt() and 0xFF) shl 8) or (bytes[rec+11].toInt() and 0xFF)
+            if (nameID != 1) continue
+            val strStart = n + stringOffset + offset
+            if (strStart + length > bytes.size) continue
+            val platformScore = when { platformID == 3 -> 3; platformID == 1 -> 2; platformID == 0 -> 1; else -> 0 }
+            if (platformScore > bestPlatform) {
+                bestPlatform = platformScore
+                val s = when {
+                    platformID == 3 && encodingID == 1 && (languageID == 0x409 || languageID == 0) -> {
+                        val buf = ByteArray(length)
+                        for (j in 0 until length) buf[j] = bytes[strStart + j]
+                        String(buf, Charsets.UTF_16BE)
+                    }
+                    else -> String(bytes, strStart, length, Charsets.UTF_8)
+                }
+                best = s.takeIf { it.isNotEmpty() }
+            }
+        }
+        return best
+    }
+
+    /** A small label showing whether this game uses a custom font, naming the font first. */
+    private fun fontLabel(gameDir: File): TextView {
+        val dp = resources.displayMetrics.density
+        val ttf = File(gameDir, "custom.ttf")
+        val otf = File(gameDir, "custom.otf")
+        val file = if (ttf.exists()) ttf else if (otf.exists()) otf else null
+        return TextView(this).apply {
+            text = if (file == null) "No custom font"
+                else fontFamilyName(file)?.let { "Using font: $it (${file.name})" }
+                    ?: "Using font: ${file.name}"
+            textSize = 12f
+            setTextColor(0xFF999999.toInt())
+            setPadding(0, (4 * dp).toInt(), 0, (8 * dp).toInt())
+        }
+    }
+
     /** `--es initial_uri`: where the picker opens, for testing. */
     private fun startAt(i: Intent): Intent {
         intent.getStringExtra("initial_uri")?.let { i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(it)) }
@@ -469,6 +582,32 @@ class MainActivity : Activity() {
                 } catch (e: Exception) {
                     status.text = "Failed to set font: ${e.message}"
                 }
+            }
+            PICK_CONFIG -> {
+                val gameDir = configGameDir ?: return
+                configGameDir = null
+                val dst = File(gameDir, "emuera.config")
+                AlertDialog.Builder(this)
+                    .setTitle("Replace emuera.config?")
+                    .setMessage("Replace the game's current emuera.config with the chosen file? Its saves are kept.")
+                    .setPositiveButton("Replace") { _, _ ->
+                        Thread {
+                            var error = ""
+                            try {
+                                contentResolver.openInputStream(uri).use { input ->
+                                    input?.let { dst.outputStream().use { output -> it.copyTo(output) } }
+                                }
+                            } catch (e: Exception) {
+                                error = e.message ?: e.toString()
+                            }
+                            runOnUiThread {
+                                status.text = if (error.isEmpty()) "Config replaced for ${gameDir.name}" else "Couldn't replace config: $error"
+                                refresh()
+                            }
+                        }.start()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
         }
     }
