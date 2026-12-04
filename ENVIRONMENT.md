@@ -11,12 +11,16 @@ not variables: `--translate-log`, `--translate-load` and
 | Variable | Values | What it does |
 |---|---|---|
 | `EMUERA_AMBIGUOUS` | `wide`, `narrow`, `single`, `osc66` | How box-drawing and symbol characters get Emuera's two columns (option: `--ambiguous`). The *Wide symbols* setting sets it unless it is already set. |
+| `EMUERA_APP_IMAGE_MB` | number | Android: MB that decoded pictures from the game's own archive may take (default: 96 MB). |
 | `EMUERA_BENCH_SYNC` | any value | Wait for the terminal to answer after each frame, so frame rates measure the terminal (`tools/termbench.sh`). |
 | `EMUERA_BREAKPOINTS` | comma-separated `function:line` list | Breakpoints for the VM debugger. |
 | `EMUERA_CODE_MB` | number | MB that compiled functions may take (default: 1/16 of the memory). The least recently called are dropped. |
 | `EMUERA_COLORS` | `truecolor`, `256`, `16` | The colour depth, when detection guesses wrong (option: `--colors`). The *Colours* setting sets it unless it is already set. |
 | `EMUERA_CLOCK` | number | Milliseconds since 1970 (UTC) the game's clock starts from, moving 1 ms per reading (reproducible runs). |
 | `EMUERA_COMMIT` | | Not read at run time: `build.rs` sets it to the git commit of the build, which goes in the save history log. |
+| `EMUERA_CREATE_PLAYER_LOG` | `1` | Log the player's inputs (typed or clicked) to a file while the game runs. |
+| `EMUERA_CREATE_UNDO_LOG` | `1` | Log every replayed input during a CTRL-Z rewind. |
+| `EMUERA_CUTS_MB` | number | MB of graphics-buffer cuts (0: no limit, the default). |
 | `EMUERA_DEBUG_FRAMES` | any value | Print each frame drawn (size and picture keys) to stderr. |
 | `EMUERA_DISABLE_INFINITE_LOOP_DETECTION` | `1` | Completely disable infinite loop detection, ignoring the timeout (useful for games with intentional long-running functions). |
 | `EMUERA_EE_VERSION` | `EEv56`, `EEv56-anontw` or `EEv57` | Which Emuera-EE version to emulate for compatibility (default: `EEv56`). |
@@ -24,6 +28,7 @@ not variables: `--translate-log`, `--translate-load` and
 | `EMUERA_GAMEPAD` | `off`, or `/dev/input/eventN` | `off`: don't read gamepads; a device path: read just that one as a pad. |
 | `EMUERA_GBUF_MB` | number | MB that graphics buffers may take unpacked (default: 1/8 of the memory). |
 | `EMUERA_GFX` | `kitty`, `iterm`, `sixel`, `fb`, `none` | Default for `--gfx`. |
+| `EMUERA_GIT_PASS` / `EMUERA_GIT_USER` | | Git username/password the downloader passes to git through its `credential.helper`, for games fetched from private repositories. |
 | `EMUERA_GPMCTL` | path | The gpm socket (default `/dev/gpmctl`), for testing the Linux-console mouse. |
 | `EMUERA_GPM_VC` | number | The virtual console the gpm mouse is read for (testing). |
 | `EMUERA_INJECT` | `STMT\|\|STMT` | Statements run just before the `EMUERA_INJECT_AT`-th input. |
@@ -31,7 +36,9 @@ not variables: `--translate-log`, `--translate-load` and
 | `EMUERA_INFINITE_LOOP_ALERT_TIME` | ms | How long before the infinite loop warning fires (`0` = disabled; default: `5000`). |
 | `EMUERA_LANG` | `ja`, `zh-Hans`, `zh-Hant`, `ko`, `en`; `x-cjk`, `x-arab`, `x-cyrl`, `x-deva`, `x-avst` | The interface language, over the *Language* setting and the system locale. The `x-` values rewrite every message in that script, made longer, to check the layout. |
 | `EMUERA_LIBRETRANSLATE` | `host:port` | The LibreTranslate server (default `127.0.0.1:5000`; option: `--libretranslate`). |
+| `EMUERA_LMSTUDIO_URL` | `host:port` | The LM Studio translation server (default `127.0.0.1:1234`). |
 | `EMUERA_LINT` | any value | With `--check`: list statements the parser may have split wrongly, and every `>=` / `<=` between strings (Emuera evaluates both as `<`). |
+| `EMUERA_CTRL_Z_REPLAY_MS` | number | Milliseconds to wait between replayed inputs while CTRL-Z rewinds; locks the *Delay between inputs (on undo)* setting. |
 | `EMUERA_LIST_BUTTONS` | `1` | With `--headless`: print the values of the buttons on screen before each input. |
 | `EMUERA_LOG_STYLE` | `emuera` | Headless output with only the lines the game printed, as Emuera's log has them (used by the tests). |
 | `EMUERA_MEASURE` | `0` | Skip measuring how wide the terminal draws ambiguous-width characters. |
