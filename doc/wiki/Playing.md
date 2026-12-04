@@ -267,4 +267,5 @@ copies, and replacing pictures with a string (`テキスト中の<>タグを無�
 `<>を次の文で置き換える`). The copy is an OSC 52 escape, which kitty, WezTerm,
 foot, Windows Terminal, iTerm2 and tmux (`set -g set-clipboard on`) pass to
 the system clipboard; Konsole and some others need it allowed in their
-settings.
+settings. `Ctrl`-middle click on any printed line copies just that one line,
+regardless of this setting.
