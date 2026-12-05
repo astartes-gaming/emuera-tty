@@ -2038,6 +2038,10 @@ impl Parser {
             | "TRYCALLFORMF" | "TRYCCALL" | "TRYCJUMP" | "TRYCCALLFORM" | "TRYCJUMPFORM" => {
                 let form = cmd.contains("FORM");
                 let (target, args) = self.call_target(arg_c, form)?;
+                // (the name is FORM text like PRINTFORM's: `{"F"}` is rejected there too)
+                if let CallTarget::Form(f) = &target {
+                    self.check_form(b, f)?;
+                }
                 let kind = if cmd.contains("JUMP") {
                     CallKind::Jump
                 } else if cmd.ends_with("CALLF") || cmd.ends_with("FORMF") {

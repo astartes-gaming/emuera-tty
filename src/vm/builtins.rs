@@ -1340,8 +1340,13 @@ impl Vm {
             }
             "CVARSET" => {
                 let v = self.avar(a, 0)?;
+                // a string names the element (Emuera checks it is defined); a bare
+                // CSV name isn't an expression outside an index: CanNotInterpreted
                 let idx = match a.get(1) {
-                    Some(e) => self.eval_index_pub(e, &v.name)?,
+                    Some(e) => {
+                        self.reject_bare_name(e)?;
+                        self.eval_index_pub(e, &v.name)?
+                    }
                     None => 0,
                 };
                 let val = self.arg(a, 2)?.unwrap_or(Value::Int(0));
@@ -1867,7 +1872,11 @@ impl Vm {
                 }
             }
         }
-        Ok(self.eval(e)?.as_int())
+        // a string names the element, as in an index (`CVARSET CFLAG, "好感度"`)
+        match self.eval(e)? {
+            Value::Str(s) => self.index_by_name(&s, crate::csvdata::table_for_var(var), var, None),
+            v => Ok(v.as_int()),
+        }
     }
 
     /// UPCHECK / CUPCHECK: apply this turn's parameter changes,
@@ -3606,10 +3615,12 @@ impl Vm {
                 let no = self.ai(a, 0, 0)?;
                 let var = &name[3..];
                 self.sp_arg(a, 2)?;
-                let idx = match a.get(1) {
-                    Some(e) => self.eval_index_pub(e, var)?,
-                    None => 0,
-                };
+                // Emuera's CsvDataMethod takes integers only: no CSV names here
+                // (a bare one is CanNotInterpreted, as anywhere outside an index)
+                if let Some(e) = a.get(1) {
+                    self.reject_bare_name(e)?;
+                }
+                let idx = self.ai(a, 1, 0)?;
                 let t = self.chara_no_template(no).map(|k| &self.csv.charas[k]);
                 // (the index first: comparing names is the slow part)
                 if var == "CSTR" {

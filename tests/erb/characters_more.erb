@@ -26,5 +26,6 @@ CALL CHECK, "pickupchara keeps the listed", CHARANUM == 2
 CALL CHECK, "pickupchara: indices follow", TARGET == 0 && ASSI == -1 && MASTER == -1 && CFLAG:1:好感度 == 1
 DELALLCHARA
 CALL CHECK, "delallchara", CHARANUM == 0
-CALL CHECK, "csv functions", CSVABL(2, 技巧) == 5 && CSVTALENT(1, 処女) == 1 && CSVCFLAG(1, 好感度) == 10
+; (Emuera's CSV functions take numbers: 技巧 is ABL 1, 処女 TALENT 0, 好感度 CFLAG 2)
+CALL CHECK, "csv functions", CSVABL(2, 1) == 5 && CSVTALENT(1, 0) == 1 && CSVCFLAG(1, 2) == 10
 CALL CHECKS, "csvname", CSVNAME(2), "霧雨魔理沙"

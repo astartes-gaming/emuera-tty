@@ -119,7 +119,7 @@ CATCH
 	LOCAL = 2
 ENDCATCH
 CALL CHECK, "trycatch", LOCAL == 2
-CALLFORM ADD{"TWO"}, 10, 5
+CALLFORM ADD%"TWO"%, 10, 5
 CALL CHECK, "callform", RESULT == 15
 ;--- csv names & chara vars
 CALL CHECK, "csvname", ABL:1:技巧 == 3 && ABL:2:技巧 == 5 && TALENT:1:処女 == 1

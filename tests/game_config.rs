@@ -325,6 +325,30 @@ fn adddefchara_only_in_system_title() {
     assert!(called.contains("@SYSTEM_TITLE以外でこの命令を使うことはできません"), "{called}");
 }
 
+/// A CALLFORM name is FORM text, type-checked like PRINTFORM's: a string
+/// inside `{…}` is rejected (Emuera's IsNotNumericBrace), `%…%` works.
+#[test]
+fn callform_names_are_type_checked() {
+    let erb = |name: &str| format!("@SYSTEM_TITLE\nCALLFORM {name}\nQUIT\n@X_F\nPRINTL called\n");
+    assert!(play("callform-ok", "", &[], &erb("X_%\"F\"%")).contains("called"));
+    let bad = play("callform-brace", "", &[], &erb("X_{\"F\"}"));
+    assert!(bad.contains("{{}}の中の式が数式ではありません") && !bad.contains("called"), "{bad}");
+}
+
+/// A bare CSV name is read as one only inside a variable's index
+/// (Emuera's ExpressionParser); as CVARSET's or a CSV function's argument
+/// it is CanNotInterpreted.
+#[test]
+fn bare_csv_names_only_in_indices() {
+    let files = [("CSV/CFLAG.csv", "2,好感度\n"), ("CSV/Chara1.csv", "番号,1\n名前,A\nフラグ,好感度,10\n")];
+    let ok = play("bare-ok", "", &files, "@SYSTEM_TITLE\nADDCHARA 1\nCVARSET CFLAG, \"好感度\", 7\nPRINTFORML {CFLAG:0:好感度} {CSVCFLAG(1, 2)}\nQUIT\n");
+    assert!(ok.contains("7 10"), "{ok}");
+    for (tag, line) in [("bare-cvarset", "CVARSET CFLAG, 好感度, 7"), ("bare-csvfn", "PRINTFORML {CSVCFLAG(1, 好感度)}")] {
+        let out = play(tag, "", &files, &format!("@SYSTEM_TITLE\nADDCHARA 1\n{line}\nQUIT\n"));
+        assert!(out.contains("\"好感度\"は解釈できない識別子です"), "{line}: {out}");
+    }
+}
+
 #[test]
 fn load_warnings_follow_the_settings() {
     let erb = "@SYSTEM_TITLE\nCALL A\nCALL NOPE\nTRYCALL ALSO_NOPE\nQUIT\n@A\nRETURN\n@LONELY\nRETURN\n@A\nRETURN\n";

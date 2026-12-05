@@ -1149,6 +1149,18 @@ impl Vm {
 
     /// [`Vm::var_exists`] answered from the reference's cached name
     /// information (no lookups by name): true means it is a variable.
+    /// Emuera reads a bare identifier as a CSV name only inside a variable's
+    /// index (ExpressionParser: `varCode != __NULL__`); as an argument
+    /// anywhere else one that isn't a variable is CanNotInterpreted.
+    pub(super) fn reject_bare_name(&mut self, e: &Expr) -> VmResult<()> {
+        if let Expr::Var(v) = e {
+            if v.idx.is_empty() && !self.known_var(v) && !self.var_exists(&v.name) {
+                return Err(Ctrl::Error(em!("Error.CanNotInterpreted", "\"{0}\"は解釈できない識別子です", "\"{0}\" is not a known identifier", v.name), false));
+            }
+        }
+        Ok(())
+    }
+
     fn known_var(&mut self, v: &VarRef) -> bool {
         let i = self.var_info(v);
         i.private || i.is_static || i.user.is_some() || i.pseudo || i.system.is_some()
