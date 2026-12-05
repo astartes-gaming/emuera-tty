@@ -68,10 +68,10 @@ CALL CHECK, "macro value", SUITE_MACRO_ONE + SUITE_MACRO_TWO == 3
 SUITEFLAG:5 = 9
 CALL CHECK, "macro naming a variable takes indices", FLAG:5 == 9 && SUITEFLAG:5 + 1 == 10
 
-@SET_FLAG_F(X)
+@SET_FLAG_F(P_X)
 #FUNCTION
-#DIM X
-FLAG:1 = X
+#DIM P_X
+FLAG:1 = P_X
 RETURNF 100
 
 @SET_FLAG2

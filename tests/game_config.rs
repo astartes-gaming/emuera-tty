@@ -84,7 +84,7 @@ fn loading_report_follows_the_setting() {
 #[test]
 fn full_width_space_follows_the_setting() {
     let off = "全角スペースをホワイトスペースに含める:NO\n";
-    let ok = "@SYSTEM_TITLE\n#DIMS S\nS = text　with a space\nPRINTL raw　text\nPRINTFORML %\"a　b\"% %\\@ 1 ? x # 　 \\@% %S%\nPRINTFORML {1 + 1}\nQUIT\n";
+    let ok = "@SYSTEM_TITLE\n#DIMS SS\nSS = text　with a space\nPRINTL raw　text\nPRINTFORML %\"a　b\"% %\\@ 1 ? x # 　 \\@% %SS%\nPRINTFORML {1 + 1}\nQUIT\n";
     let out = play("cfg-space-text", off, &[], ok);
     assert!(out.contains("raw　text") && out.contains("a　b x text　with a space") && out.contains('2'), "{out}");
     let after_name = play("cfg-space-cmd", off, &[], "@SYSTEM_TITLE\nPRINTL　x\nQUIT\n");
@@ -281,8 +281,8 @@ fn check(tag: &str, config: &str, erb: &str) -> String {
 /// errors when run, as there.
 #[test]
 fn load_warnings_for_late_dims_and_form_types() {
-    let erb = "@SYSTEM_TITLE\nCALL LATE\nQUIT\n@LATE\n#DIM X\nX = 1\n#DIMS LOC_TEXT\nLOC_TEXT '= \"here\"\n\
-        @FORMS(N)\n#DIM N\n#DIMS S\nPRINTFORML %N%\nPRINTFORML 0% (100% damage)\nPRINTFORML {S}\nPRINTFORML %S% {N} \\% ok\n";
+    let erb = "@SYSTEM_TITLE\nCALL LATE\nQUIT\n@LATE\n#DIM XX\nXX = 1\n#DIMS LOC_TEXT\nLOC_TEXT '= \"here\"\n\
+        @FORMS(NN)\n#DIM NN\n#DIMS SS\nPRINTFORML %NN%\nPRINTFORML 0% (100% damage)\nPRINTFORML {SS}\nPRINTFORML %SS% {NN} \\% ok\n";
     let out = check("lw-forms", "", erb);
     for want in [
         "警告Lv1:T.ERB:7行目:関数宣言の直後以外で#行が使われています",
@@ -298,8 +298,31 @@ fn load_warnings_for_late_dims_and_form_types() {
     // (the well-typed line and the escaped % are fine)
     assert!(!out.contains("T.ERB:15:"), "{out}");
     // running the line whose #DIMS was ignored is an error
-    let run = play("lw-late-run", "", &[], "@SYSTEM_TITLE\nCALL LATE\nQUIT\n@LATE\n#DIM X\nX = 1\n#DIMS LOC_TEXT\nLOC_TEXT '= \"here\"\n");
+    let run = play("lw-late-run", "", &[], "@SYSTEM_TITLE\nCALL LATE\nQUIT\n@LATE\n#DIM XX\nXX = 1\n#DIMS LOC_TEXT\nLOC_TEXT '= \"here\"\n");
     assert!(run.contains("LOC_TEXT"), "{run}");
+}
+
+/// Emuera's CheckUserPrivateVarName: a function's `#DIM` named like a
+/// built-in variable (every letter A–Z is one) is refused at load with a
+/// level-2 warning, and inside the function the name stays the built-in
+/// variable (so its value outlives the call).
+#[test]
+fn private_dim_of_a_builtin_name_is_refused() {
+    let erb = "@SYSTEM_TITLE\nX = 5\nCALL SETX\nPRINTFORML X={X}\nQUIT\n@SETX\n#DIM X\nX = 7\n";
+    let out = check("dim-builtin", "", erb);
+    assert!(out.contains("警告Lv2:T.ERB:7行目:変数名\"X\"はEmueraの変数名として使われています"), "{out}");
+    let run = play("dim-builtin-run", "", &[], erb);
+    assert!(run.contains("X=7"), "the global X is the one set: {run}");
+}
+
+/// ADDDEFCHARA works only in @SYSTEM_TITLE itself, not in a function it
+/// calls (Emuera's CanNotUseOutsideSystemtitle).
+#[test]
+fn adddefchara_only_in_system_title() {
+    let ok = play("adddef-title", "", &[], "@SYSTEM_TITLE\nADDDEFCHARA\nPRINTFORML N={CHARANUM}\nQUIT\n");
+    assert!(ok.contains("N=1"), "{ok}");
+    let called = play("adddef-called", "", &[], "@SYSTEM_TITLE\nCALL MAKE\nQUIT\n@MAKE\nADDDEFCHARA\n");
+    assert!(called.contains("@SYSTEM_TITLE以外でこの命令を使うことはできません"), "{called}");
 }
 
 #[test]

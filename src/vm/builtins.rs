@@ -1646,8 +1646,27 @@ impl Vm {
                 }
             }
             "ADDDEFCHARA" => {
+                // Emuera (Process.ScriptProc.cs): only in @SYSTEM_TITLE itself (the function the
+                // line is in, not a caller), debug commands excepted; adds character 0 and then
+                // GameBase.csv's 最初からいるキャラ when it is above 0.
+                let here = self.frames.last().map(|f| f.func.name.to_uppercase()).unwrap_or_default();
+                if !matches!(here.as_str(), "SYSTEM_TITLE" | "__DEBUGCOMMAND" | "__INJECT") {
+                    return Err(Ctrl::Error(
+                        em!(
+                            "Error.CanNotUseOutsideSystemtitle",
+                            "@SYSTEM_TITLE以外でこの命令を使うことはできません",
+                            "this statement can only be used in @SYSTEM_TITLE"
+                        ),
+                        false,
+                    ));
+                }
                 let c = self.new_chara_from_csv(0).or_else(|_| self.new_chara_from_csv(-1))?;
                 self.charas.push(c);
+                let default = self.csv.gamebase.get("最初からいるキャラ").and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(-1);
+                if default > 0 {
+                    let c = self.new_chara_from_csv(default).or_else(|_| self.new_chara_from_csv(-1))?;
+                    self.charas.push(c);
+                }
             }
             "ADDVOIDCHARA" => {
                 let c = self.new_chara_from_csv(-1)?;

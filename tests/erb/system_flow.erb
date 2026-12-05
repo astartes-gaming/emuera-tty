@@ -6,6 +6,11 @@
 ;@input 999
 @SYSTEM_TITLE
 CALL CHECK, "title runs first", FLAG:0 == 0
+; ADDDEFCHARA: only in @SYSTEM_TITLE itself (Emuera: CanNotUseOutsideSystemtitle elsewhere);
+; character 0, plus GameBase.csv's 最初からいるキャラ when it is above 0 (none in the sample)
+ADDDEFCHARA
+CALL CHECK, "adddefchara", CHARANUM == 1 && NO:0 == 0
+DELALLCHARA
 FLAG:0 = 1
 BEGIN FIRST
 

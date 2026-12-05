@@ -15,12 +15,10 @@ CALL CHECK, "start values of TARGET, ASSI, EJAC, PBAND", TARGET == 1 && ASSI == 
 CALL CHECK, "csv getters", CSVEXP(1, 0) == 0 && CSVMARK(1, 0) == 0 && CSVJUEL(1, 0) == 0 && CSVEQUIP(1, 0) == 0 && CSVRELATION(1, 0) == 0
 CALL CHECKS, "csvcstr csvmastername", CSVCSTR(1, 0) + CSVMASTERNAME(1), ""
 CALL CHECK, "getexplv getpalamlv", GETEXPLV(0, 1) >= 0 && GETPALAMLV(0, 1) >= 0
-;--- characters made other ways
-ADDDEFCHARA
-CALL CHECK, "adddefchara", CHARANUM == 1 && NO:0 == 0
+;--- characters made other ways (ADDDEFCHARA only works in @SYSTEM_TITLE: system_flow.erb)
 ; (ADDSPCHARA and GETSPCHARA need SPキャラを使用する: tests/game_config.rs)
 ADDCHARA 2
-CALL CHECK, "addchara getchara", CHARANUM == 2 && GETCHARA(2) == 1
+CALL CHECK, "addchara getchara", CHARANUM == 1 && GETCHARA(2) == 0
 ;--- the console
 CALL CHECK, "client size", CLIENTWIDTH() > 0 && CLIENTHEIGHT() > 0
 CALL CHECK, "isactive", ISACTIVE() == 1

@@ -2308,6 +2308,20 @@ impl Parser {
         let up = line.to_uppercase();
         if up.starts_with("#DIM") {
             let d = self.parse_dim(line)?;
+            // Emuera's CheckUserPrivateVarName: a built-in variable's name (A, X, COUNT…) is
+            // refused with a level-2 load warning and the #DIM is dropped, so the name still
+            // means the built-in variable inside the function.
+            if crate::vm::vars::system_var(&d.name).is_some() {
+                let msg = em!(
+                    "Error.VarNameAlreadyUsedInternalVariable",
+                    "変数名\"{0}\"はEmueraの変数名として使われています",
+                    "the variable name \"{0}\" is already used by Emuera",
+                    d.decl_name
+                );
+                let (file, line) = b.cur_line;
+                self.prog.warnings.push(crate::loadcheck::Warning { level: 2, file, line, msg });
+                return Ok(());
+            }
             if d.is_str {
                 b.str_locals.insert(d.name.clone());
             }
