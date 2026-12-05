@@ -12,7 +12,17 @@ set -e
 game=$(cd "${1:?usage: $0 GAME_DIR [STEPS] [SEED]}" && pwd)
 steps=${2:-300}
 seed=${3:-1}
-bin=${EMUERA_TTY:-$(cd "$(dirname "$0")/.." && pwd)/target/release/emuera-tty}
+root=$(cd "$(dirname "$0")/.." && pwd)
+bin=${EMUERA_TTY:-$root/target/release/emuera-tty}
+# CARGO_TARGET_DIR or a .cargo/config may put the build elsewhere: ask cargo
+if [ -z "$EMUERA_TTY" ] && [ ! -x "$bin" ]; then
+  tdir=$(cd "$root" && cargo metadata --format-version 1 --no-deps 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+  [ -n "$tdir" ] && bin=$tdir/release/emuera-tty
+fi
+if [ ! -x "$bin" ]; then
+  echo "FAIL: no emuera-tty at $bin (cargo build --release, or set EMUERA_TTY)" >&2
+  exit 1
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/game"
@@ -52,6 +62,12 @@ wait $pid || st=$?
 # killed by a signal (an abort, e.g. out of memory under the cap): 128 + its number
 if ((st >= 128)); then
   echo "FAIL $(basename "$game") seed $seed: killed by signal $((st - 128)) after $i steps"
+  tail -5 "$tmp/out"
+  exit 1
+fi
+# the game ended before the first answer: it never ran, or failed to load
+if ((i == 0)); then
+  echo "FAIL $(basename "$game") seed $seed: the game stopped before any step (exit status $st)"
   tail -5 "$tmp/out"
   exit 1
 fi
