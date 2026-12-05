@@ -962,6 +962,9 @@ impl Vm {
         self.global_arr("TARGET").set_i(0, 1);
         self.global_arr("ASSI").set_i(0, -1);
         self.global_arr("EJAC").set_i(0, 10000);
+        // PBAND:0 starts at _Replace.csv's PBANDの初期値 (4), as in Emuera's SetDefaultValue.
+        let pband = self.csv.replace.get("PBANDの初期値").and_then(|s| s.trim().parse().ok()).unwrap_or(4);
+        self.global_arr("PBAND").set_i(0, pband);
         // Emuera's level tables (_Replace.csv may give its own, `a/b/c…`)
         for (var, key, def) in [
             ("PALAMLV", "PALAMLVの初期値", &[0i64, 100, 500, 3000, 10000, 30000, 60000, 100000, 150000, 250000][..]),
