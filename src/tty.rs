@@ -5388,9 +5388,7 @@ impl Frontend for Tty {
             let s = self.line.take();
             self.line.remember(&s);
             if !s.is_empty() {
-                con.reset_style();
-                con.print_ex(&s, false);
-                con.newline();
+                con.print_system_line(&s);
             }
             return InputResult::Text { value: s.clone(), label: s };
         }
@@ -5571,9 +5569,7 @@ impl Frontend for Tty {
                                 let v = self.buttons[b].to_string();
                                 self.line.remember(&v);
                                 if !v.is_empty() {
-                                    con.reset_style();
-                                    con.print_ex(&v, false);
-                                    con.newline();
+                                    con.print_system_line(&v);
                                 }
                                 let label =
                                     con.button_labels().iter().find(|(val, _)| val.to_string() == v).map(|(_, lbl)| lbl.clone()).unwrap_or_else(|| v.clone());
@@ -5591,9 +5587,7 @@ impl Frontend for Tty {
                         // selects on a left or middle click only)
                         2 if press && req.kind == InputKind::Wait => {
                             self.scroll = 0;
-                            con.reset_style();
-                            con.print_ex("[skip]", false);
-                            con.newline();
+                            con.print_system_line("[skip]");
                             self.last_wait = Some(Instant::now());
                             return InputResult::Skip(String::new());
                         }
@@ -5602,9 +5596,7 @@ impl Frontend for Tty {
                 }
                 Key::Skip if req.kind == InputKind::Wait => {
                     self.scroll = 0;
-                    con.reset_style();
-                    con.print_ex("[skip]", false);
-                    con.newline();
+                    con.print_system_line("[skip]");
                     self.last_wait = Some(Instant::now());
                     return InputResult::Skip(String::new());
                 }
@@ -5624,9 +5616,7 @@ impl Frontend for Tty {
                     let text = self.macros().get(n as usize - 1).to_string();
                     if !text.is_empty() {
                         self.scroll = 0;
-                        con.reset_style();
-                        con.print_ex(&text, false);
-                        con.newline();
+                        con.print_system_line(&text);
                         self.last_wait = Some(Instant::now());
                         return InputResult::Line(text);
                     }
@@ -5669,9 +5659,7 @@ impl Frontend for Tty {
                     let s = self.line.take();
                     self.line.remember(&s);
                     if !s.is_empty() {
-                        con.reset_style();
-                        con.print_ex(&s, false);
-                        con.newline();
+                        con.print_system_line(&s);
                     }
                     self.last_wait = Some(Instant::now());
                     return InputResult::Line(s);
@@ -5704,9 +5692,7 @@ impl Frontend for Tty {
                     if req.one {
                         let s = c.to_string();
                         self.line.remember(&s);
-                        con.reset_style();
-                        con.print_ex(&s, false);
-                        con.newline();
+                        con.print_system_line(&s);
                         self.last_wait = Some(Instant::now());
                         return InputResult::Text { value: s.clone(), label: s };
                     }

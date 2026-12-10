@@ -800,6 +800,18 @@ impl Console {
         self.style = Style { fg: self.default_fg, bg: None, bold: false, italic: false, underline: false, strike: false };
     }
 
+    /// A line of the frontend's own (the input echoed, `[skip]`) in the
+    /// default style, leaving the script's style (SETCOLOR, FONTSTYLE) as
+    /// it was: Emuera's PrintSystemLine only turns UseUserStyle off for
+    /// it, and the next PRINT turns it back on with the colour unchanged
+    pub fn print_system_line(&mut self, text: &str) {
+        let script_style = self.style.clone();
+        self.reset_style();
+        self.print_ex(text, false);
+        self.newline();
+        self.style = script_style;
+    }
+
     /// Plain text of a line (for logs / headless mode).
     pub fn line_text(line: &Line) -> String {
         let mut s = String::new();
@@ -1165,6 +1177,27 @@ mod tests {
         // a text input doesn't take number buttons
         c.begin_input((11, 0), false);
         assert_ne!(c.valid_gen, next);
+    }
+
+    #[test]
+    fn system_line_keeps_the_script_colour() {
+        // a [skip] or echoed input mid-dialogue: the next line is still in
+        // the dialogue's SETCOLOR colour (AnonTW's Parsee stayed white)
+        let mut c = Console::new();
+        let green = Rgb(0, 200, 0);
+        c.style.fg = green;
+        c.style.bold = true;
+        c.print_system_line("[skip]");
+        c.print("next line");
+        c.newline();
+        let style_of = |line: &Line| match &line.segs[0] {
+            Seg::Text { style, .. } => style.clone(),
+            _ => panic!("no text"),
+        };
+        let echo = style_of(&c.lines[0]);
+        assert_eq!((echo.fg, echo.bold), (c.default_fg, false));
+        let next = style_of(&c.lines[1]);
+        assert_eq!((next.fg, next.bold), (green, true));
     }
 
     #[test]
