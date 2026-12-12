@@ -2127,13 +2127,29 @@ impl Vm {
         }
         let mut ordered = fs;
         ordered.sort_by_key(|f| f.order);
+        // A BEGIN ends only the definition it runs in, as a RETURN 0 would:
+        // the next ones (#LATER…) still run, and the BEGIN happens once they
+        // are done; the last BEGIN wins (Emuera's ProcessState.Return and
+        // BEGIN_Instruction). AnonTW's @EVENTTURNEND ends with BEGIN SHOP.
+        // The engine's own jumps (Ctrl::Begin: loads, title hotkey) stop at once.
+        let mut begin = None;
         for f in ordered {
-            self.call_func(f.clone(), args.clone())?;
+            match self.call_func(f.clone(), args.clone()) {
+                Ok(_) => {}
+                Err(Ctrl::ScriptBegin(state)) => {
+                    begin = Some(state);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            }
             if f.single {
                 break;
             }
         }
-        Ok(true)
+        match begin {
+            Some(state) => Err(Ctrl::ScriptBegin(state)),
+            None => Ok(true),
+        }
     }
 
     /// Evaluate call arguments; `#DIM REF` parameters instead resolve the
@@ -3043,7 +3059,7 @@ impl Vm {
                 }
                 return Ok(Some(None));
             }
-            Instr::Begin(s) => return Err(Ctrl::Begin(s.clone())),
+            Instr::Begin(s) => return Err(Ctrl::ScriptBegin(s.clone())),
             Instr::Restart => self.set_pc(0),
             Instr::Quit => return Err(Ctrl::Quit),
             Instr::Throw(fm) => {

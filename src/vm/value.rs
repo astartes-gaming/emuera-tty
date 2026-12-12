@@ -52,8 +52,12 @@ impl fmt::Display for Value {
 /// Non-local control flow and errors, propagated with `?`.
 #[derive(Debug, Clone)]
 pub enum Ctrl {
-    /// `BEGIN state`: unwind to the system loop and switch state
+    /// A state change forced by the engine (a load, the hotkey back to the
+    /// title, a CTRL-Z rewind): unwind to the system loop and switch state
     Begin(String),
+    /// The script's `BEGIN state`: like `Begin`, except that an event
+    /// function's other definitions still run first (`Vm::call_name`)
+    ScriptBegin(String),
     /// QUIT
     Quit,
     /// runtime error: message, already-located flag

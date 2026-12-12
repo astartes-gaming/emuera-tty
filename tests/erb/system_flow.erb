@@ -14,6 +14,12 @@ DELALLCHARA
 FLAG:0 = 1
 BEGIN FIRST
 
+;--- a BEGIN in an event function ends only that definition: the later ones
+;--- (#LATER here, written before the one that BEGINs) still run, then the BEGIN
+@EVENTFIRST
+#LATER
+FLAG:4 = FLAG:0 * 10 + 1
+
 @EVENTFIRST
 CALL CHECK, "first after title", FLAG:0 == 1
 ADDCHARA 1
@@ -27,6 +33,7 @@ FLAG:1 += 1
 SELECTCASE RESULT
 	CASE 101
 		CALL CHECK, "show_shop before usershop", FLAG:1 >= 1
+		CALL CHECK, "#LATER event runs after a BEGIN in an earlier one", FLAG:4 == 21
 		;--- parameter rises: UP applied to TARGET's PALAM
 		TARGET = 0
 		UP:0 = 30

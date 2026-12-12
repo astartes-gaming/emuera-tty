@@ -21,7 +21,7 @@ impl Vm {
             let r = self.run_state(&state);
             match r {
                 Ok(next) => state = next,
-                Err(Ctrl::Begin(s)) => state = s,
+                Err(Ctrl::Begin(s) | Ctrl::ScriptBegin(s)) => state = s,
                 Err(Ctrl::Quit) => {
                     self.flush();
                     return Ok(());
