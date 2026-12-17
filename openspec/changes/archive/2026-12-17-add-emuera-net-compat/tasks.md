@@ -31,4 +31,4 @@
 
 ## 6. Docs
 
-- [ ] 6.1 Wiki *Implemented* (Emuera.NET section), *Pictures and Graphics* (game fonts, glyph pictures), `doc/differences.md`.
+- [x] 6.1 Wiki *Implemented* (Emuera.NET section), *Pictures and Graphics* (game fonts, glyph pictures), `doc/differences.md`.
