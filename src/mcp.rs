@@ -13,7 +13,7 @@
 //! into the answers.
 
 use crate::console::{Console, Line};
-use crate::frontend::{char_keycode, DebugAction, Frontend, InputKind, InputReq, InputResult, RawInput};
+use crate::frontend::{char_keycode, DebugAction, Frontend, Hotkey, InputKind, InputReq, InputResult, RawInput};
 use crate::json::{quote, Json};
 use crate::resources::Resources;
 use crate::vm::value::Value;
@@ -39,6 +39,8 @@ enum Answer {
     Input(String),
     Timeout,
     Debug(DebugAction),
+    /// an Emuera-Anchor hotkey the VM acts on (Ctrl-T: back to the title)
+    Hotkey(Hotkey),
     Quit,
 }
 
@@ -245,6 +247,14 @@ impl Mcp {
                             }
                             return Answer::Input(arg("value"));
                         }
+                        "titlescreen" => {
+                            // (as `input`: the answer comes once the game is
+                            // back at an input — the title's own)
+                            self.auto_wait = !matches!(args.get("stop_at_wait"), Some(Json::Bool(true)));
+                            self.waits_passed = 0;
+                            self.pending = Some(Pending::Input(id));
+                            return Answer::Hotkey(Hotkey::Title);
+                        }
                         "eval" | "run" => {
                             let src = arg(if name == "eval" { "expression" } else { "statement" });
                             if src.trim().is_empty() {
@@ -311,6 +321,7 @@ impl Frontend for Mcp {
             Answer::Input(s) => InputResult::Line(s),
             Answer::Timeout => InputResult::Timeout,
             Answer::Debug(a) => InputResult::Debug(a),
+            Answer::Hotkey(h) => InputResult::Hotkey(h),
             Answer::Quit => InputResult::Quit,
         }
     }
@@ -327,6 +338,7 @@ impl Frontend for Mcp {
             Answer::Quit => RawInput::Quit,
             Answer::Timeout => RawInput::Timeout,
             Answer::Debug(a) => RawInput::Debug(a),
+            Answer::Hotkey(h) => RawInput::Hotkey(h),
             Answer::Input(s) => raw_answer(con, &s),
         }
     }
@@ -437,7 +449,7 @@ const INSTRUCTIONS: &str = "An Emuera (eraBasic) game running in emuera-tty. The
 `input` answers it (a number, text, or a button's value) and returns everything the game printed until its next input, then what it waits for and the buttons on screen. \
 WAITs pass by themselves unless stop_at_wait is true. `screen` shows the recent lines, `buttons` the live buttons. \
 `eval` evaluates an ERB expression (variables like FLAG:3, CFLAG:MASTER:10, functions and #FUNCTIONs); `run` runs one ERB statement (e.g. FLAG:3 = 1, CALL FUNC, PRINTL text) the way Emuera's debug console does: flow control and inputs are refused. \
-`state` gives the line running and the call stack. [IF_DEBUG] blocks and ;#; lines run only when emuera-tty was started with --game-debug as well.";
+`state` gives the line running and the call stack. `titlescreen` returns the game to the title screen, starting it over (unsaved progress is lost). [IF_DEBUG] blocks and ;#; lines run only when emuera-tty was started with --game-debug as well.";
 
 const TOOLS: &str = r#"[
 {"name":"screen","description":"The last lines of the game's console, what the game waits for, and the live buttons.","inputSchema":{"type":"object","properties":{"lines":{"type":"integer","description":"how many lines (default 40)"}}}},
@@ -445,5 +457,6 @@ const TOOLS: &str = r#"[
 {"name":"input","description":"Answer the game's input and run until its next one; returns what was printed meanwhile, what it waits for next, and the buttons. For a number input give the number; a button's value clicks it; at a mouse/key input (INPUTMOUSEKEY) key:Enter, key:Esc, key:Up, key:F1 or key:CODE press keys.","inputSchema":{"type":"object","properties":{"value":{"type":"string","description":"what to type, or a button's value"},"stop_at_wait":{"type":"boolean","description":"stop at each WAIT instead of passing it (default false)"},"timeout":{"type":"boolean","description":"let a timed input run out instead of answering it"}},"required":["value"]}},
 {"name":"eval","description":"Evaluate an ERB expression in the game's current state and return its value: variables (FLAG:3, CFLAG:MASTER:10, NAME:TARGET, LOCAL@FUNC), arithmetic, built-in functions and the game's #FUNCTIONs.","inputSchema":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}},
 {"name":"run","description":"Run one ERB statement now, as Emuera's debug console does: assignments (FLAG:3 = 5, STR:0 = text, NAME:1 '= \"Ann\"), PRINTL, ADDCHARA…, and also CALL FUNC(args) / CALLF / TRYCALL (beyond Emuera's console: run a game's setup functions). Other flow control (GOTO, JUMP, RETURN, BEGIN), inputs and WAITs are refused. Returns what it printed.","inputSchema":{"type":"object","properties":{"statement":{"type":"string"}},"required":["statement"]}},
-{"name":"state","description":"Where the script is: the line running, the call stack (Emuera's debug window format; none at the engine's own SHOP/TRAIN menus), the game phase (TITLE, FIRST, SHOP, TRAIN…), what the game waits for and the buttons.","inputSchema":{"type":"object","properties":{}}}
+{"name":"state","description":"Where the script is: the line running, the call stack (Emuera's debug window format; none at the engine's own SHOP/TRAIN menus), the game phase (TITLE, FIRST, SHOP, TRAIN…), what the game waits for and the buttons.","inputSchema":{"type":"object","properties":{}}},
+{"name":"titlescreen","description":"Return to the title screen (the Ctrl-T hotkey), restarting the game session: the screen clears, sprites and backgrounds are dropped, and the game runs @SYSTEM_TITLE again from the start. Unsaved progress is lost. Returns what the title prints and what it waits for.","inputSchema":{"type":"object","properties":{"stop_at_wait":{"type":"boolean","description":"stop at each WAIT instead of passing it (default false)"}}}}
 ]"#;

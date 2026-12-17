@@ -90,6 +90,7 @@ Other options work alongside `--mcp`:
 | `eval` | `expression` | The value of an ERB expression: `FLAG:3`, `CFLAG:MASTER:10`, `NAME:TARGET`, `LOCAL@FUNC`, arithmetic, built-in functions, the game's `#FUNCTION`s |
 | `run` | `statement` | Runs one ERB statement as Emuera's debug console does (`FLAG:3 = 5`, `PRINTL text`, `ADDCHARA 5`), and also `CALL`, `CALLF`, `CALLFORM`, `TRYCALL` (which that console refuses), so a game's setup functions can run. Returns what it printed |
 | `state` | — | The line running and the call stack (Emuera's debug window format, with Japanese labels), the game's phase (`TITLE`, `FIRST`, `SHOP`, `TRAIN`…), what the game waits for, and the buttons. At an input of the engine's own menus (the SHOP loop's command input) no script function is running, so the trace says なし (none) and the phase tells where the game is |
+| `titlescreen` | `stop_at_wait` (optional) | Returns the game to the title screen (the Ctrl-T hotkey): the screen clears, sprites and backgrounds are dropped, and `@SYSTEM_TITLE` runs again. Unsaved progress is lost; the game's variables keep their values. The answer is what the title prints and what it waits for |
 
 Answers end with a status block, for example:
 

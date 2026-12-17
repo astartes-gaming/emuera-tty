@@ -75,7 +75,7 @@ fn tools_drive_the_game() {
         ],
     );
     assert!(a[0].contains(r#""serverInfo":{"name":"emuera-tty""#), "{}", a[0]);
-    for t in ["screen", "buttons", "input", "eval", "run", "state"] {
+    for t in ["screen", "buttons", "input", "eval", "run", "state", "titlescreen"] {
         assert!(a[1].contains(&format!(r#""name":"{}""#, t)), "{} missing: {}", t, a[1]);
     }
     assert!(a[2].contains(r#"7 → [Go]\n\"SORT\" → Sort"#), "{}", a[2]);
@@ -117,6 +117,33 @@ fn stop_at_wait_and_bad_requests() {
     assert!(a[5].contains("--- game phase: TITLE"), "{}", a[5]);
     // what `screen` showed isn't repeated by the next input's answer
     assert!(a[7].contains("--- waiting for") && !a[7].contains("three"), "{}", a[7]);
+}
+
+/// `titlescreen` is the Ctrl-T hotkey: the game clears and runs
+/// @SYSTEM_TITLE again, keeping its variables; its answer carries what the
+/// title prints.
+#[test]
+fn titlescreen_restarts_the_game() {
+    let erb = "@SYSTEM_TITLE\nPRINTL title\nINPUT\nPRINTL playing\nFLAG:1 += 1\nINPUT\nQUIT\n";
+    let a = session(
+        &game("title", erb),
+        &[
+            &call("input", r#"{"value":"1"}"#),
+            &call("eval", r#"{"expression":"FLAG:1"}"#),
+            &call("titlescreen", "{}"),
+            &call("eval", r#"{"expression":"FLAG:1"}"#),
+            &call("input", r#"{"value":"1"}"#),
+            &call("eval", r#"{"expression":"FLAG:1"}"#),
+        ],
+    );
+    assert!(a[1].contains("playing"), "{}", a[1]);
+    assert!(a[2].contains(r#""text":"1""#), "{}", a[2]);
+    // (back at the title: what it printed, and the run before it gone)
+    assert!(a[3].contains("title") && !a[3].contains("playing") && a[3].contains("--- waiting for"), "{}", a[3]);
+    // (the variables outlive the restart, as with Ctrl-T)
+    assert!(a[4].contains(r#""text":"1""#), "{}", a[4]);
+    assert!(a[5].contains("playing"), "{}", a[5]);
+    assert!(a[6].contains(r#""text":"2""#), "{}", a[6]);
 }
 
 /// `run` may CALL a function (Emuera's debug console refuses it): it runs
