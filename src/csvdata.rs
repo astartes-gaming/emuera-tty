@@ -55,6 +55,24 @@ pub struct CharaTemplate {
     pub strs: Vec<(String, i64, String)>,
 }
 
+/// One of Emuera's load warnings about a CSV file: its level, the file as
+/// Emuera names it (inside `CSV\`), the line, the message.
+#[derive(Clone, Debug)]
+pub struct CsvWarning {
+    pub level: u8,
+    pub file: String,
+    pub line: u32,
+    pub msg: String,
+}
+
+/// A file's name inside the CSV folder, with backslashes as Emuera has
+/// it (`Chara\Chara1 霊夢.csv`).
+fn csv_rel(file: &Path) -> String {
+    let parts: Vec<String> = file.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let start = parts.iter().rposition(|c| c.eq_ignore_ascii_case("CSV")).map_or(parts.len().saturating_sub(1), |i| i + 1);
+    parts[start..].join("\\")
+}
+
 /// All CSV-side data of a game.
 #[derive(Default, Debug)]
 pub struct GameCsv {
@@ -79,6 +97,9 @@ pub struct GameCsv {
     /// Emuera-Anchor: the parameter names came from PARAM.CSV.
     pub param_csv: bool,
     pub warnings: Vec<String>,
+    /// Emuera's load warnings about the CSV files (ConstantData's), shown
+    /// as the script's are: `--check`, and the console in debug mode.
+    pub load_warnings: Vec<CsvWarning>,
 }
 
 /// Which name table a variable's last index is resolved against.
@@ -373,18 +394,26 @@ impl GameCsv {
     }
 
     /// A Chara*.csv index column: a number or a name from `table`
-    /// (warns and returns None for unknown names).
-    fn idx(&mut self, table: &str, s: &str, file: &Path) -> Option<i64> {
+    /// (Emuera's level-1 warning and None for a name the table doesn't
+    /// have: the line is skipped, as there).
+    fn idx(&mut self, table: &str, s: &str, file: &Path, line: u32) -> Option<i64> {
         if let Some(v) = parse_i64(s) {
             return Some(v);
         }
         match self.lookup(table, s) {
             Some(v) => Some(v),
             None => {
-                self.warnings.push(format!("{}: unknown {} name '{}'", file.display(), table, s));
+                // (Emuera names the table by its file; JUEL's is palam.csv)
+                let csv = if table == "PALAM" { "palam.csv".to_string() } else { format!("{}.csv", table.to_lowercase()) };
+                let msg = em!("Error.NotDefinedKey", "\"{0}\"の中に\"{1}\"の定義がありません", "\"{1}\" isn't defined in \"{0}\"", csv, s);
+                self.warn(file, line, msg);
                 None
             }
         }
+    }
+
+    fn warn(&mut self, file: &Path, line: u32, msg: String) {
+        self.load_warnings.push(CsvWarning { level: 1, file: csv_rel(file), line, msg });
     }
 
     /// One character file: `番号,1` / `名前,…` / `能力,技巧,3` style rows.
@@ -394,7 +423,7 @@ impl GameCsv {
     fn parse_chara(&mut self, text: &str, file: &Path) -> Option<CharaTemplate> {
         let mut c = CharaTemplate::default();
         let mut numbered = false;
-        for (line, joined) in joined_lines(text) {
+        for (no, line, joined) in joined_lines(text) {
             let line = line.as_str();
             let f = csv_fields(line);
             if f.is_empty() {
@@ -412,13 +441,17 @@ impl GameCsv {
             if matches!(key, "番号" | "NO") {
                 match (numbered, parse_i64(a1)) {
                     (false, Some(n)) => (c.no, numbered) = (n, true),
-                    (true, _) => self.warnings.push(format!("{}: a second 番号 (skipped)", file.display())),
-                    (false, None) => self.warnings.push(format!("{}: 番号 '{}' isn't a number", file.display(), a1)),
+                    (true, _) => self.warn(file, no, em!("Error.CharaNoDefinedTwice", "番号が二重に定義されました", "番号 is given twice")),
+                    (false, None) => {
+                        let msg = em!("Error.CanNotConvertToInt", "\"{0}\"を整数値に変換できません", "\"{0}\" isn't a whole number", a1);
+                        self.warn(file, no, msg)
+                    }
                 }
                 continue;
             }
             if !numbered {
-                self.warnings.push(format!("{}: '{}' before the 番号 (skipped)", file.display(), key));
+                let msg = em!("Error.StartedDataBeforeCharaNo", "番号が定義される前に他のデータが始まりました", "data before the 番号 line");
+                self.warn(file, no, msg);
                 continue;
             }
             match key {
@@ -428,7 +461,7 @@ impl GameCsv {
                 "主人の呼び方" | "MASTERNAME" => (c.mastername, c.names_set) = (a1.to_string(), c.names_set | 8),
                 "助手" | "ISASSI" => c.ints.push(("ISASSI".into(), 0, ival(Some(a1), 1))),
                 "CSTR" => {
-                    if let Some(i) = self.idx("CSTR", a1, file) {
+                    if let Some(i) = self.idx("CSTR", a1, file, no) {
                         // a joined value as Emuera keeps it: its third field
                         // whole, spaces and all (`strArray[index] = tokens[2]`)
                         let v = if joined { line.trim_start().split(',').nth(2).unwrap_or("") } else { a2.unwrap_or("") };
@@ -453,11 +486,12 @@ impl GameCsv {
                         "汚れ" | "STAIN" => ("STAIN", "STAIN", 0),
                         "EX" => ("EX", "EX", 0),
                         _ => {
-                            self.warnings.push(format!("{}: unknown chara key '{}'", file.display(), key));
+                            let msg = em!("Error.CanNotInterpreted", "\"{0}\"は解釈できない識別子です", "\"{0}\" isn't a known name", f[0]);
+                            self.warn(file, no, msg);
                             continue;
                         }
                     };
-                    if let Some(i) = self.idx(table, a1, file) {
+                    if let Some(i) = self.idx(table, a1, file, no) {
                         let v = ival(a2, default);
                         c.ints.push((var.to_string(), i, v));
                         if var == "BASE" {
@@ -476,16 +510,19 @@ impl GameCsv {
 /// as ERB does): the lines between become one, each followed by a space
 /// (`ReplaceContinuationBR`'s default). Each line comes with whether it was
 /// joined; a block left open runs to the end of the file.
-fn joined_lines(text: &str) -> Vec<(String, bool)> {
+fn joined_lines(text: &str) -> Vec<(u32, String, bool)> {
     let mut out = Vec::new();
     let mut block: Option<String> = None;
-    for raw in crate::loader::emuera_lines(text) {
+    // (a joined line is numbered by its `{`)
+    let mut start = 0;
+    for (k, raw) in crate::loader::emuera_lines(text).enumerate() {
+        let no = k as u32 + 1;
         let t = raw.trim();
         match block.as_mut() {
-            None if t == "{" => block = Some(String::new()),
-            None => out.push((raw.to_string(), false)),
+            None if t == "{" => (block, start) = (Some(String::new()), no),
+            None => out.push((no, raw.to_string(), false)),
             Some(b) if t == "}" => {
-                out.push((std::mem::take(b), true));
+                out.push((start, std::mem::take(b), true));
                 block = None;
             }
             Some(b) => {
@@ -495,7 +532,7 @@ fn joined_lines(text: &str) -> Vec<(String, bool)> {
         }
     }
     if let Some(b) = block {
-        out.push((b, true));
+        out.push((start, b, true));
     }
     out
 }
@@ -508,8 +545,8 @@ mod tests {
     fn brace_blocks_join() {
         let text = "番号,1\n{\nCSTR,性癖,\n精飲Lv0\n同性愛Lv1\n}\n名前,A\n{\nopen";
         let lines = joined_lines(text);
-        let got: Vec<(&str, bool)> = lines.iter().map(|(l, j)| (l.as_str(), *j)).collect();
-        assert_eq!(got, [("番号,1", false), ("CSTR,性癖, 精飲Lv0 同性愛Lv1 ", true), ("名前,A", false), ("open ", true)]);
+        let got: Vec<(u32, &str, bool)> = lines.iter().map(|(n, l, j)| (*n, l.as_str(), *j)).collect();
+        assert_eq!(got, [(1, "番号,1", false), (2, "CSTR,性癖, 精飲Lv0 同性愛Lv1 ", true), (7, "名前,A", false), (8, "open ", true)]);
     }
 
     #[test]
@@ -530,6 +567,7 @@ mod tests {
         assert!(g.parse_chara("基礎,5,41\n", Path::new("Chara1.csv")).is_none());
         let t = g.parse_chara("名前,early\n番号,3\n番号,4\n名前,A\n", Path::new("Chara3.csv")).unwrap();
         assert_eq!((t.no, t.name.as_str()), (3, "A"));
-        assert_eq!(g.warnings.len(), 3, "{:?}", g.warnings);
+        let lines: Vec<(&str, u32)> = g.load_warnings.iter().map(|w| (w.file.as_str(), w.line)).collect();
+        assert_eq!(lines, [("Chara1.csv", 1), ("Chara3.csv", 1), ("Chara3.csv", 3)], "{:?}", g.load_warnings);
     }
 }

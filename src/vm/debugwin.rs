@@ -283,13 +283,20 @@ impl Vm {
             self.con.print(line);
             self.con.newline();
         }
-        let shown: Vec<(String, String, u32)> = crate::loadcheck::load_warnings(&self.prog, &self.cfg)
+        // (a CSV file's warning: its line from CSV/ or csv/)
+        let shown: Vec<(String, Vec<String>, u32)> = crate::loadcheck::load_warnings(&self.prog, &self.cfg)
             .into_iter()
-            .map(|w| (crate::loadcheck::format(&self.prog, w), self.prog.files.get(w.file as usize).cloned().unwrap_or_default(), w.line))
+            .map(|w| {
+                let files = match &w.path {
+                    Some(p) => ["CSV", "csv"].iter().map(|d| format!("{}/{}", d, p.replace('\\', "/"))).collect(),
+                    None => vec![self.prog.files.get(w.file as usize).cloned().unwrap_or_default()],
+                };
+                (crate::loadcheck::format(&self.prog, w), files, w.line)
+            })
             .collect();
-        for (msg, file, line) in shown {
+        for (msg, files, line) in shown {
             self.print_error(&msg);
-            if let Some(src) = self.source_line(&file, line) {
+            if let Some(src) = files.iter().find_map(|f| self.source_line(f, line)) {
                 self.con.print(src.trim());
                 self.con.newline();
             }

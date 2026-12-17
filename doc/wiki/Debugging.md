@@ -47,7 +47,20 @@ each of them is a script error when it runs, as in Emuera:
   Emuera-tty checks this only where the type is certain when compiling:
   literals, declared and built-in variables, the game's `#FUNCTION`s.
 - **A `%` or `{` without its partner** (`PRINTFORML 50% off`): every `%`
-  in a FORM starts an expression, so a literal one is written `\%`. When a game starts (in debug mode or not), the warnings known
+  in a FORM starts an expression, so a literal one is written `\%`.
+
+Character CSV files get Emuera's level-1 warnings as well. Each names the
+file inside `CSV\` and its line, and the row is skipped, as in Emuera:
+
+- **A name that isn't defined:** `CSTR,仕事情報,…` when `CSTR.csv` has no
+  仕事情報. This is easy to hit after translating a name CSV but not the
+  characters.
+- **An unknown kind of row.**
+- **Rows before the `番号` line**, a second `番号`, and a `番号` that isn't a
+  number.
+
+These are known without compiling anything, so they also appear at every
+start, before the title, in the game's console. When a game starts (in debug mode or not), the warnings known
 without compiling every function (functions defined twice, and with
 Emuera.NET's `CheckUTF8withBOM` in `setting.json`, script files without
 a UTF-8 BOM) are printed in the game's console before it starts, each in

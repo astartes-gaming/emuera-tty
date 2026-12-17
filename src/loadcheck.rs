@@ -19,6 +19,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 /// One warning: Emuera's level (0-3), where, and the message.
 #[derive(Clone, Debug)]
 pub struct Warning {
+    /// a file outside the script list (a CSV file), named as Emuera does
+    pub path: Option<String>,
     pub level: u8,
     pub file: u32,
     pub line: u32,
@@ -28,8 +30,13 @@ pub struct Warning {
 /// Emuera's PrintWarning: `警告Lv1:file:12行目:message`.
 /// The file is named as Emuera does: inside `ERB\`, with backslashes.
 pub fn format(prog: &Program, w: &Warning) -> String {
-    let file = prog.files.get(w.file as usize).map_or("?", |s| s.as_str());
-    let file = file.strip_prefix("ERB/").unwrap_or(file).replace('/', "\\");
+    let file = match &w.path {
+        Some(p) => p.clone(),
+        None => {
+            let file = prog.files.get(w.file as usize).map_or("?", |s| s.as_str());
+            file.strip_prefix("ERB/").unwrap_or(file).replace('/', "\\")
+        }
+    };
     em!("Error.Warning1", "警告Lv{0}:{1}:{2}行目:{3}", "Warning Lv{0}:{1}: at line {2}:{3}", w.level, file, w.line, w.msg)
 }
 
@@ -59,7 +66,7 @@ pub fn at_load(prog: &mut Program, cfg: &Values) {
             first,
             l1
         );
-        found.push(Warning { level: 1, file, line, msg });
+        found.push(Warning { path: None, level: 1, file, line, msg });
     }
     prog.warnings.extend(found);
     prog.warnings.sort_by_key(|w| (w.file, w.line));
@@ -82,6 +89,7 @@ pub fn bom_warnings(prog: &mut Program, cfg: &Values, game_dir: &std::path::Path
         .filter(|&k| !prog.files[k].starts_with('(') && !has_bom(&prog.files[k]))
         // (Emuera.NET's message; its ID there, which EM's files don't have)
         .map(|k| Warning {
+            path: None,
             level: 0,
             file: k as u32,
             line: 0,
@@ -240,7 +248,7 @@ pub fn check(prog: &Program, csv: &crate::csvdata::GameCsv, cfg: &Values) -> Vec
                             nf_ignored += 1;
                         } else {
                             let msg = em!("Error.NotDefinedFunc", "指定された関数名\"@{0}\"は存在しません", "there is no function named \"@{0}\"", n);
-                            warnings.push(Warning { level: 2, file, line, msg });
+                            warnings.push(Warning { path: None, level: 2, file, line, msg });
                         }
                     }
                     CallTarget::Static(_) => {}
@@ -262,7 +270,7 @@ pub fn check(prog: &Program, csv: &crate::csvdata::GameCsv, cfg: &Values) -> Vec
                             d.name,
                             table
                         );
-                        warnings.push(Warning { level: 1, file: f.file, line: f.line, msg });
+                        warnings.push(Warning { path: None, level: 1, file: f.file, line: f.line, msg });
                     }
                 }
             }
@@ -295,7 +303,7 @@ pub fn check(prog: &Program, csv: &crate::csvdata::GameCsv, cfg: &Values) -> Vec
                     "function \"@{0}\" is defined but never called",
                     name
                 );
-                warnings.push(Warning { level: 1, file, line, msg });
+                warnings.push(Warning { path: None, level: 1, file, line, msg });
             }
         }
     }

@@ -679,7 +679,15 @@ fn run(o: Opts) -> i32 {
     // function bodies are compiled when first called, except for --check
     // (or EMUERA_PARSE=all): a game runs a few percent of them
     let lazy = !o.check && std::env::var("EMUERA_PARSE").map_or(true, |v| v != "all");
-    let (prog, n_files) = build_program(&game, &cfg, erb_dir.as_deref(), &csv.rename, o.game_debug, lazy, &mut phase);
+    let (mut prog, n_files) = build_program(&game, &cfg, erb_dir.as_deref(), &csv.rename, o.game_debug, lazy, &mut phase);
+    // the CSV files' load warnings come first, as Emuera reads them first
+    let mut warnings: Vec<loadcheck::Warning> = csv
+        .load_warnings
+        .iter()
+        .map(|w| loadcheck::Warning { path: Some(w.file.clone()), level: w.level, file: 0, line: w.line, msg: w.msg.clone() })
+        .collect();
+    warnings.append(&mut prog.warnings);
+    prog.warnings = warnings;
     let n_funcs = prog.funcs.len();
     eprintln!(
         "loaded {} files, {} functions, {} chara templates in {:.2?} ({} parse errors)",

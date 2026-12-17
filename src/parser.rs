@@ -1374,7 +1374,7 @@ impl Parser {
                     "the function \"{0}\" replaces the built-in expression function",
                     b.f.name
                 );
-                self.prog.warnings.push(crate::loadcheck::Warning { level: 1, file: file_idx, line: *no, msg });
+                self.prog.warnings.push(crate::loadcheck::Warning { path: None, level: 1, file: file_idx, line: *no, msg });
                 Ok(b)
             });
             let mut b = match header {
@@ -1428,7 +1428,7 @@ impl Parser {
                     "関数宣言の直後以外で#行が使われています",
                     "# labels can be only used immediately after the function declaration"
                 );
-                self.prog.warnings.push(crate::loadcheck::Warning { level: 1, file: b.f.file, line: *no, msg });
+                self.prog.warnings.push(crate::loadcheck::Warning { path: None, level: 1, file: b.f.file, line: *no, msg });
                 continue;
             }
             if line.starts_with('#') && !line[1..].get(..3).is_some_and(|d| d.eq_ignore_ascii_case("DIM")) {
@@ -2274,7 +2274,7 @@ impl Parser {
         // load (running the line is an error here as there)
         if !self.is_var_name(b, &v.name) {
             let msg = em!("Error.CanNotInterpreted", "\"{0}\"は解釈できない識別子です", "{0} cannot be interpreted", v.name);
-            b.warnings.push(crate::loadcheck::Warning { level: 2, file: b.cur_line.0, line: b.cur_line.1, msg });
+            b.warnings.push(crate::loadcheck::Warning { path: None, level: 2, file: b.cur_line.0, line: b.cur_line.1, msg });
         }
         let is_str = self.is_str_var(b, &v.name);
         // only plain `STR = ...` takes FORM text; `+=` takes a string expression
@@ -2323,7 +2323,7 @@ impl Parser {
                     d.decl_name
                 );
                 let (file, line) = b.cur_line;
-                self.prog.warnings.push(crate::loadcheck::Warning { level: 2, file, line, msg });
+                self.prog.warnings.push(crate::loadcheck::Warning { path: None, level: 2, file, line, msg });
                 return Ok(());
             }
             if d.is_str {

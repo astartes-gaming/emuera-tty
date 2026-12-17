@@ -275,6 +275,38 @@ fn check(tag: &str, config: &str, erb: &str) -> String {
     String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr)
 }
 
+/// A character CSV row naming something its name CSV doesn't define
+/// (`CSTR,仕事情報,…` without 仕事情報 in CSTR.csv: a game whose CSTR.csv
+/// was translated but not its characters): Emuera's level-1 warning, the
+/// row skipped, the rest of the character loaded.
+#[test]
+fn load_warnings_for_chara_csv_keys() {
+    let dir = temp_dir("lw-chara");
+    let config = format!("{}", JAPANESE_MESSAGES);
+    game(
+        &dir,
+        &[
+            ("emuera.config", config.as_str()),
+            ("CSV/CSTR.csv", "0,職業\n"),
+            ("CSV/Chara1.csv", "名前,早い\n番号,1\n名前,霊夢\nCSTR,仕事情報,巫女\nCSTR,職業,巫女\nなぞ,1\n"),
+            ("ERB/T.ERB", "@SYSTEM_TITLE\nADDCHARA 1\nPRINTFORML [%CSTR:0:0%] [%NAME:0%]\nQUIT\n"),
+        ],
+    );
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_emuera-tty")).arg(&dir).arg("--check").env("EMUERA_TTY_TESTING", "1").output().unwrap();
+    let out = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
+    for want in [
+        "警告Lv1:Chara1.csv:1行目:番号が定義される前に他のデータが始まりました",
+        "警告Lv1:Chara1.csv:4行目:\"cstr.csv\"の中に\"仕事情報\"の定義がありません",
+        "警告Lv1:Chara1.csv:6行目:\"なぞ\"は解釈できない識別子です",
+    ] {
+        assert!(out.contains(want), "{want:?} missing:\n{out}");
+    }
+    // the character still loads, without the skipped row
+    let ran = run(&dir, b"", None);
+    assert!(ran.contains("[巫女] [霊夢]"), "{ran}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// What Emuera-EE reports at load and emuera-tty's lenient compiler let
 /// through: a `#` line after a statement (ignored, so its #DIMS is
 /// missing), `%number%`, `{string}`, an unmatched `%`; the lines are
