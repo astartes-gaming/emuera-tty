@@ -342,7 +342,9 @@ fn load_warnings_for_late_dims_and_form_types() {
 fn private_dim_of_a_builtin_name_is_refused() {
     let erb = "@SYSTEM_TITLE\nX = 5\nCALL SETX\nPRINTFORML X={X}\nQUIT\n@SETX\n#DIM X\nX = 7\n";
     let out = check("dim-builtin", "", erb);
-    assert!(out.contains("警告Lv2:T.ERB:7行目:変数名\"X\"はEmueraの変数名として使われています"), "{out}");
+    // Accept both T.ERB (Unix) and ERB\T.ERB (Windows keeps backslashes)
+    let want = "警告Lv2:T.ERB:7行目:変数名\"X\"はEmueraの変数名として使われています";
+    assert!(out.contains(want) || out.contains(&want.replace("T.ERB:", "ERB\\T.ERB:")), "{out}");
     let run = play("dim-builtin-run", "", &[], erb);
     assert!(run.contains("X=7"), "the global X is the one set: {run}");
 }
